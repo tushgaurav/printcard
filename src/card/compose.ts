@@ -6,6 +6,7 @@ import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
 import { qrArt } from './qr'
+import { fitColumn, nameBlock, type ColumnItem } from './layout'
 
 export type Issue = { level: 'error' | 'warning'; message: string }
 export type PlacedGroup = Bounds & {
@@ -20,6 +21,8 @@ export type Composition = {
   groups: PlacedGroup[]
   issues: Issue[]
   minType: number
+  nameLines: number
+  nameSize: number
   module: number
 }
 
@@ -159,6 +162,22 @@ export function compose(card: Card): Composition {
   }
   if (card.pattern && !card.qr) art.accent = transform(getPattern(card.template), 0, 0, sx, sy)
   const centered = layout.align === 'center'
+  const split = !card.qr && template.layout === 'split'
+  const sideLogo = !card.qr && (template.layout === 'folio' || template.layout === 'stack')
+  const separator = card.pattern && !card.qr && template.id === 'editorial'
+  const openColumn = !card.qr && (!card.pattern || template.id === 'plain')
+  const [mx, my, ms] = layout.logo
+  const logoSize = ((ms * card.logoSize) / 100) * s
+  const logo = card.logoEnabled
+    ? mark(card.logo, mx * sx, my * sy, logoSize, card.name, card.font, card.upload?.shape)
+    : []
+  const logoBox = bounds(logo)
+  const x = layout.x * sx
+  const columnWidth = openColumn && !centered ? width - x * 2 : layout.width * sx
+  const firstWidth =
+    sideLogo && logo.length
+      ? Math.min(columnWidth, logoBox.x - x - (template.id === 'plain' ? 6 : 2) * s)
+      : columnWidth
   const bodyFont = card.bodyFont === 'sans' ? 'detail' : card.bodyFont
   const bodyScale = card.bodySize / 100
   const nameScale = card.nameSize / 100
@@ -173,51 +192,6 @@ export function compose(card: Card): Composition {
     ) * sy
   const contactY = layout.contactBottom * sy - (contacts.length - 1) * rowGap
   const shiftY = tight && !centered && layout.nameY > 19 ? -1.65 : 0
-  const x = layout.x * sx
-  const labelStyle: TextStyle = {
-    face: bodyFont,
-    size: 3.8 * s * bodyScale,
-    width: layout.width * sx,
-    align: layout.align,
-  }
-  const nameStyle: TextStyle = {
-    face: card.font,
-    size: layout.nameSize * nameScale * s,
-    width: layout.width * sx,
-    tracking: card.font === 'mono' ? -0.025 : -0.026,
-    align: layout.align,
-  }
-  const names = card.name.trim().split(/\s+/)
-  const heading: Shape[] = []
-  if (layout.splitName && names.length > 1) {
-    heading.push(
-      ...text(names[0], x, layout.nameY * sy, {
-        ...nameStyle,
-        width: template.id === 'index' || !card.logoEnabled ? nameStyle.width : 30 * sx,
-      }),
-      ...text(names.slice(1).join(' '), x, 24 * sy, nameStyle),
-    )
-  } else {
-    const nameY = (layout.nameY + shiftY + (layout.splitName ? 5 : 0)) * sy
-    heading.push(...text(card.name, x, nameY, nameStyle))
-  }
-  add('name', { text: heading })
-  const roleY = (layout.roleY + shiftY) * sy
-  const role = text(card.role, x, roleY, labelStyle)
-  add('role', { text: role })
-  if (hasCompany) {
-    const cy = roleY + (role.length ? 4.4 * sy : 0)
-    add('company', {
-      text: text(card.company, x, cy, { ...labelStyle, size: 3.38 * bodyScale * s }),
-    })
-  }
-  const showLogo = card.logoEnabled
-  if (showLogo) {
-    const [mx, my, ms] = layout.logo
-    const size = ((ms * card.logoSize) / 100) * s
-    const logo = mark(card.logo, mx * sx, my * sy, size, card.name, card.font, card.upload?.shape)
-    add('logo', { [card.logoInk]: logo })
-  }
   const lines: Shape[] = [],
     icons: Shape[] = []
   const iconSize = Math.min(3.06 * bodyScale, 3.6, (rowGap / s) * 0.77) * s
@@ -231,7 +205,9 @@ export function compose(card: Card): Composition {
       {
         face: bodyFont,
         size: Math.min(bodyHeight, rowGap * 0.9),
-        width: layout.contactWidth * sx - iconSpace,
+        width:
+          (openColumn && !centered ? width - 2 * layout.contactX * sx : layout.contactWidth * sx) -
+          iconSpace,
         align: layout.align,
         tracking: 0,
       },
@@ -249,6 +225,66 @@ export function compose(card: Card): Composition {
       )
     }
   })
+  const contactTop = bounds([...lines, ...icons]).y
+  const nameY = (layout.splitName ? 24 : layout.nameY + shiftY) * sy
+  const stack = !!layout.splitName
+  const nameWidth =
+    sideLogo && (!stack || logoBox.y + logoBox.h > 15.2 * sy) ? firstWidth : columnWidth
+  const name = nameBlock(
+    card,
+    x,
+    nameY,
+    {
+      face: card.font,
+      size: layout.nameSize * nameScale * s,
+      width: nameWidth,
+      tracking: card.font === 'mono' ? -0.025 : -0.026,
+      align: layout.align,
+    },
+    firstWidth,
+    stack,
+    s,
+  )
+  name.missing.forEach((c) => missing.add(c))
+  const identity: ColumnItem[] = [{ id: 'name', shapes: name.shapes, size: name.size }]
+  const roleY = (layout.roleY + shiftY) * sy
+  const addLabel = (id: 'role' | 'company', y: number, size: number) => {
+    const row = lettering(card[id], x, y, {
+      face: bodyFont,
+      size:
+        card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
+          ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
+          : size * s * bodyScale,
+      width: columnWidth,
+      align: layout.align,
+    })
+    row.missing.forEach((c) => missing.add(c))
+    identity.push({ id, shapes: row.shapes, size: row.size })
+  }
+  addLabel('role', roleY, 3.8)
+  if (hasCompany) addLabel('company', roleY + (card.role.trim() ? 4.4 * sy : 0), 3.38)
+  if (logo.length && !sideLogo) {
+    const item: ColumnItem = { id: 'logo', shapes: logo }
+    if (split) identity.push(item)
+    else identity.unshift(item)
+  }
+  const top = (template.id === 'atelier' && card.pattern ? 4.95 : 4.45) * sy
+  const bottom = Math.min(50 * sy, contactTop - (separator ? 3.3 : 1.85) * s)
+  const column = fitColumn(identity, x, top, bottom, s)
+  let nameSize = 0
+  for (const row of column) {
+    if (row.id === 'name') nameSize = row.size || 0
+    if (row.size) minType = Math.min(minType, row.size)
+    add(row.id, { [row.id === 'logo' ? card.logoInk : 'text']: row.shapes })
+  }
+  if (sideLogo) add('logo', { [card.logoInk]: logo })
+  if (separator) {
+    const contentBottom = column.at(-1)?.bottom
+    if (contentBottom !== undefined && Number.isFinite(contactTop)) {
+      const target = (contentBottom + contactTop) / 2
+      art.accent[0] = transform([art.accent[0]], 0, target - 33.74 * sy)[0]
+    } else art.accent.shift()
+  }
   add('contacts', { text: lines, accent: icons })
   if (card.qr) {
     const side = Math.min(30.5 * sx, 42 * sy)
@@ -293,7 +329,12 @@ export function compose(card: Card): Composition {
       level: 'warning',
       message: 'Text and base colors are close. Check legibility before printing.',
     })
-  if (minType < 2.85)
+  if (nameSize && nameSize < 3.4 && name.lines === 1)
+    issues.push({
+      level: 'warning',
+      message: 'The name is small. Try two lines, a condensed font or a wider layout.',
+    })
+  else if (minType < 2.85)
     issues.push({
       level: 'warning',
       message:
@@ -324,5 +365,5 @@ export function compose(card: Card): Composition {
       break
     }
   }
-  return { model, groups, issues, minType, module }
+  return { model, groups, issues, minType, module, nameLines: name.lines, nameSize }
 }

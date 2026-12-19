@@ -278,6 +278,19 @@ export function DesignPanel({ card, edit }: PanelProps) {
           unit="%"
           onChange={(nameSize) => edit({ nameSize }, 'nameSize')}
         />
+        <div className="field">
+          <span>Name layout</span>
+          <Segmented
+            label="Name layout"
+            value={card.nameLines}
+            onChange={(nameLines) => edit({ nameLines })}
+            items={[
+              { id: 'auto', label: 'Auto' },
+              { id: 'one', label: 'One line' },
+              { id: 'two', label: 'Two lines' },
+            ]}
+          />
+        </div>
         <label className="field">
           <span>Details font</span>
           <Select
@@ -300,7 +313,9 @@ export function DesignPanel({ card, edit }: PanelProps) {
           unit="%"
           onChange={(bodySize) => edit({ bodySize }, 'bodySize')}
         />
-        <p className="hint">Text scales down to fit its column.</p>
+        <p className="hint">
+          Auto wraps long names at a space. Text scales down to fit the available room.
+        </p>
       </section>
       <section className="section">
         <h2>Artwork</h2>

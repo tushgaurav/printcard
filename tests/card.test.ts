@@ -139,3 +139,42 @@ test('All moveable groups stay inside rounded corners, even on a narrow card', (
     }
   }
 })
+
+test('Balanced name wrapping preserves manual choices and the increase in type size', () => {
+  const long = { ...defaultCard, name: 'Maria Fernanda Rodríguez-López' }
+  const two = compose(long)
+  const one = compose({ ...long, nameLines: 'one' })
+  assert.equal(two.nameLines, 2)
+  assert.equal(one.nameLines, 1)
+  assert.ok(two.nameSize > one.nameSize * 1.7)
+  assert.ok(one.issues.some((issue) => issue.message.includes('name is small')))
+  assert.equal(compose({ ...long, name: 'Fernanda', nameLines: 'two' }).nameLines, 1)
+  assert.equal(compose({ ...defaultCard, nameLines: 'two' }).nameLines, 2)
+  assert.equal(compose({ ...defaultCard, nameSize: 120 }).nameLines, 2)
+  assert.equal(compose(defaultCard).nameLines, 1)
+})
+
+test('All template columns allow a company, five contact rows and a long accented name', () => {
+  const full: Card = {
+    ...defaultCard,
+    name: 'Maria Fernanda Rodríguez-López',
+    company: 'Cedar Studio',
+    contacts: [
+      ...defaultCard.contacts,
+      { type: 'address', value: 'San Francisco, CA' },
+      { type: 'social', value: '@cedarstudio' },
+    ],
+  }
+  for (const t of templates) {
+    for (const size of [cardSizes[0], cardSizes[1], cardSizes[4], { width: 55, height: 40 }]) {
+      const { groups, issues } = compose({ ...applyTemplate(full, t), ...size })
+      assert.ok(
+        !issues.some((i) => i.message.includes('overlap') || i.level === 'error'),
+        t.id + ' ' + JSON.stringify(issues),
+      )
+      const company = groups.find((item) => item.id === 'company')!
+      const contacts = groups.find((item) => item.id === 'contacts')!
+      assert.ok(company.y + company.h < contacts.y, t.id)
+    }
+  }
+})

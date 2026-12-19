@@ -33,6 +33,7 @@ const cardSchema = v.pipe(
     font: v.picklist(keys(fontNames)),
     bodyFont: v.picklist(['sans', 'mono', 'space']),
     nameSize: numeric(50, 160),
+    nameLines: v.optional(v.picklist(['auto', 'one', 'two']), 'auto'),
     bodySize: numeric(60, 135),
     contactIcons: v.boolean(),
     logo: v.picklist([...keys(markNames), 'custom'] as const),

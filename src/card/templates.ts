@@ -255,6 +255,7 @@ export type Card = Omit<PrintModel, 'art'> & {
   font: FontId
   bodyFont: 'sans' | 'mono' | 'space'
   nameSize: number
+  nameLines: 'auto' | 'one' | 'two'
   bodySize: number
   contactIcons: boolean
   logo: MarkId | 'custom'
@@ -282,6 +283,7 @@ export const defaultCard: Card = {
   font: 'sans',
   bodyFont: 'sans',
   nameSize: 100,
+  nameLines: 'auto',
   bodySize: 100,
   contactIcons: true,
   logo: 'asterisk',

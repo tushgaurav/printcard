@@ -1,0 +1,270 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Box,
+  Boxes,
+  Download,
+  FileArchive,
+  Image,
+  Info,
+  LoaderCircle,
+  PenTool,
+  type LucideIcon,
+} from 'lucide-react'
+import type { Card } from '../card/templates'
+import { totalThickness } from '../card/templates'
+import { makeSVG } from '../card/svg'
+import type { Composition } from '../card/compose'
+import { download, fileBase } from '../editor/projects'
+import type { PrintFormat } from '../print/model'
+import { initialView, previewPNG } from '../viewer/preview'
+import { ColorDots } from './DesignPanel'
+import { Modal, Segmented } from './Controls'
+
+type Format = PrintFormat | 'png' | 'svg'
+const formats: Record<Format, { icon: LucideIcon; title: string; ext: string; mime: string }> = {
+  '3mf': { icon: Boxes, title: '3MF', ext: '3mf', mime: 'model/3mf' },
+  stl: { icon: Box, title: 'STL', ext: 'stl', mime: 'model/stl' },
+  parts: { icon: FileArchive, title: 'Separate STLs', ext: 'zip', mime: 'application/zip' },
+  svg: { icon: PenTool, title: 'SVG artwork', ext: 'svg', mime: 'image/svg+xml' },
+  png: { icon: Image, title: 'PNG preview', ext: 'png', mime: 'image/png' },
+}
+export function ExportDialog({
+  card,
+  composition,
+  onClose,
+  notify,
+}: {
+  card: Card
+  composition: Composition
+  onClose: () => void
+  notify: (msg: string) => void
+}) {
+  const { model, issues } = composition
+  const multi = card.mode === 'multi'
+  const [format, setFormat] = useState<Format>(multi ? '3mf' : 'stl')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const worker = useRef<Worker | null>(null)
+  const print = format !== 'svg' && format !== 'png'
+  const options: Format[] = print
+    ? multi
+      ? card.finish === 'inlay'
+        ? ['3mf', 'parts']
+        : ['3mf', 'parts', 'stl']
+      : ['stl', '3mf']
+    : ['png', 'svg']
+  const descriptions: Record<Format, string> = {
+    '3mf': multi
+      ? 'One model with named parts. Check the filament assignments in your slicer.'
+      : 'One solid with dimensions and base color.',
+    stl: multi
+      ? 'Merges all colors into one solid. The relief is preserved.'
+      : 'One solid for a single filament. Dimensions are in millimeters.',
+    parts: 'An aligned part per color. Load the files together as one multipart object.',
+    png: 'A 2000 × 1500 image of your card in the studio view.',
+    svg: 'A flat vector drawing with outlined lettering and the design palette.',
+  }
+  const { ext, mime } = formats[format]
+  const filename = fileBase(card) + '.' + ext
+  const blocked = issues.some((i) => i.level === 'error')
+  useEffect(
+    () => () => {
+      worker.current?.terminate()
+    },
+    [],
+  )
+  const fail = (message: string) => {
+    worker.current?.terminate()
+    worker.current = null
+    setBusy(false)
+    setError(message)
+  }
+  const save = (blob: Blob) => {
+    download(blob, filename)
+    notify('Download started for ' + filename)
+    onClose()
+  }
+  async function submit() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (format === 'png') return save(await previewPNG(model, false, initialView))
+      if (format === 'svg')
+        return save(new Blob([makeSVG({ ...model, mode: 'multi' })], { type: mime }))
+      const job = new Worker(new URL('../editor/export.worker.ts', import.meta.url), {
+        type: 'module',
+      })
+      worker.current = job
+      job.onmessage = ({ data }) => {
+        if (data.error) fail(data.error)
+        else save(new Blob([data.bytes], { type: mime }))
+      }
+      job.onerror = () => fail('The print engine could not start. Reload the page and try again.')
+      job.postMessage({ model, format })
+    } catch (e) {
+      fail(e instanceof Error ? e.message : 'The download could not start. Try again.')
+    }
+  }
+  return (
+    <Modal title="Export card" className="export-modal" onClose={onClose}>
+      <div className="modal-body">
+        <div className="export-summary">
+          <ColorDots colors={card.colors} mono={!multi} />
+          <span>
+            {model.width} × {model.height} × {totalThickness(model)} mm
+          </span>
+          <span>
+            {card.finish === 'inlay'
+              ? 'Flush inlay'
+              : card.finish === 'raised'
+                ? 'Raised'
+                : 'Engraved'}
+          </span>
+        </div>
+        <Segmented
+          label="Export type"
+          value={print ? 'print' : 'image'}
+          items={[
+            { id: 'print', label: '3D print' },
+            { id: 'image', label: 'Image' },
+          ]}
+          onChange={(id) => {
+            if (!busy) {
+              setError('')
+              setFormat(id === 'print' ? (multi ? '3mf' : 'stl') : 'png')
+            }
+          }}
+        />
+        <div className="format-list" role="group" aria-label="File format">
+          {options.map((id) => {
+            const { icon: Icon, title } = formats[id]
+            return (
+              <button
+                key={id}
+                disabled={busy}
+                className="format"
+                aria-pressed={format === id}
+                onClick={() => {
+                  setFormat(id)
+                  setError('')
+                }}
+              >
+                <Icon size={21} />
+                <span>
+                  <strong>{title}</strong>
+                  <small>{descriptions[id]}</small>
+                </span>
+                <i />
+              </button>
+            )
+          })}
+        </div>
+        {issues
+          .filter((i) => print || i.level === 'error')
+          .map((i) => (
+            <p key={i.message} className={'notice ' + i.level}>
+              <Info size={15} />
+              {i.message}
+            </p>
+          ))}
+        {error && (
+          <p role="alert" className="error-text">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="modal-footer">
+        <span className="filename truncate">{filename}</span>
+        <button className="button primary" disabled={busy || blocked} onClick={submit}>
+          {busy ? (
+            <>
+              <LoaderCircle className="spinner" size={17} />
+              Preparing file…
+            </>
+          ) : (
+            <>
+              <Download size={17} />
+              Download {ext.toUpperCase()}
+            </>
+          )}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+export function PrintGuide({
+  card,
+  onClose,
+  onSettings,
+}: {
+  card: Card
+  onClose: () => void
+  onSettings: () => void
+}) {
+  return (
+    <Modal title="Print guide" className="guide" onClose={onClose}>
+      <div className="modal-body">
+        <section>
+          <h3>Choose a finish</h3>
+          <p>
+            Raised details work in both color modes. For a smooth front, choose multicolor and flush
+            inlay. Engraving cuts details into a single-color card.
+          </p>
+          <div className="section-diagrams">
+            {(['Raised', 'Engraved', 'Flush inlay'] as const).map((name, i) => (
+              <figure key={name}>
+                <svg viewBox="0 0 118 48" fill="none" aria-hidden>
+                  <path
+                    fill="#343437"
+                    d={i === 0 ? 'M10 20H108V38H10Z' : 'M10 12H29V22H44V12H59V22H87V12H108V38H10Z'}
+                  />
+                  {i !== 1 && (
+                    <g fill="#ff6024">
+                      <rect x={29} y={i === 0 ? 10 : 12} width={15} height={10} />
+                      <rect x={59} y={i === 0 ? 10 : 12} width={28} height={10} />
+                    </g>
+                  )}
+                </svg>
+                <figcaption>{name}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+        <section>
+          <h3>Load the model</h3>
+          <p>
+            Use STL for one filament. For multicolor, open the 3MF as a single assembly and assign
+            the base, text and accent to the right spools. If your slicer merges the parts, download
+            separate STLs and import them together.
+          </p>
+          <p>
+            For a manual color swap, give all raised artwork the same second color. Change filament
+            after the {card.thickness} mm base, before the first artwork layer.
+          </p>
+        </section>
+        <section>
+          <h3>Check the layers</h3>
+          <p>
+            Lay the smooth back on the build plate. Choose a layer height that divides the base and
+            detail heights evenly. Check the sliced letters and icons for gaps. Try a finer nozzle
+            or larger type if strokes disappear.
+          </p>
+          <p>
+            Print one sample first. For a QR code, use high contrast and scan the sample before
+            printing a batch.
+          </p>
+        </section>
+      </div>
+      <div className="modal-footer">
+        <button className="button secondary" onClick={onSettings}>
+          Print settings
+        </button>
+        <button className="button primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Modal>
+  )
+}

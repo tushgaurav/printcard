@@ -4,8 +4,8 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Maximize,
-  Minimize,
+  Maximize2,
+  Minimize2,
   Scan,
   SquareDashedMousePointer,
   Ruler,
@@ -311,7 +311,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
             side="bottom"
             onClick={onExpand}
           >
-            {expanded ? <Minimize size={17} /> : <Maximize size={17} />}
+            {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
           </IconButton>
         </div>
       </div>

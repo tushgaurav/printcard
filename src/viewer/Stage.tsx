@@ -6,11 +6,11 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
-  Scan,
+  Focus,
   SquareDashedMousePointer,
   Ruler,
   Move,
-  Undo2,
+  RotateCcwSquare,
   Hand,
 } from 'lucide-react'
 import {
@@ -22,7 +22,9 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { groupLabels, totalThickness, type Card } from '../card/templates'
-import { clamp } from '../card/geometry'
+import { clamp, fitOffset } from '../card/geometry'
+import type { Point } from '../print/model'
+import { pinchAnchor, zoomAround, type Anchor } from './gestures'
 import { type Composition, type PlacedGroup } from '../card/compose'
 import { IconButton, Segmented } from '../components/Controls'
 import { initialView, fit, drawView, type Frame, type View } from './preview'
@@ -54,6 +56,9 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
   const canvas = useRef<HTMLCanvasElement>(null)
   const ink = useRef<HTMLCanvasElement | null>(null)
   const drag = useRef<Drag | undefined>(undefined)
+  const touches = useRef(new Map<number, Point>())
+  const pinch = useRef<{ start: Anchor; view: View } | undefined>(undefined)
+  const paint = useRef<{ frame?: number; draw?: () => void }>({})
   const [frame, setFrame] = useState<Frame>({ w: 0, h: 0 })
   const [view, setView] = useState(initialView)
   const [moving, setMoving] = useState(false)
@@ -75,30 +80,61 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
 
   useLayoutEffect(() => {
     const el = root.current!
-    const resize = () => setFrame({ w: el.clientWidth, h: el.clientHeight })
+    const resize = () => {
+      const w = el.clientWidth,
+        h = el.clientHeight
+      setFrame((f) => (f.w === w && f.h === h ? f : { w, h }))
+    }
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(el)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (paint.current.frame !== undefined) cancelAnimationFrame(paint.current.frame)
+    }
   }, [])
   useLayoutEffect(() => {
     if (!frame.w || !frame.h || !canvas.current) return
     const target = canvas.current
     const draw = () =>
       drawView(target, (ink.current ??= makeCanvas(1, 1)), model, frame, flat, view, !moving)
+    // Consume the most recent pointer sample without repeatedly cancelling
+    // the next paint when input arrives faster than the display refreshes.
+    const pending = paint.current
+    pending.draw = draw
     if (!moving) {
+      if (pending.frame !== undefined) cancelAnimationFrame(pending.frame)
+      pending.frame = undefined
       draw()
       return
     }
-    const raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
+    pending.frame ??= requestAnimationFrame(() => {
+      pending.frame = undefined
+      pending.draw?.()
+    })
   }, [frame, model, view, flat, moving])
   useEffect(() => {
     const el = root.current!
+    let wheelTimer: number
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey && !e.altKey) return
       e.preventDefault()
-      setView((v) => ({ ...v, zoom: clamp(v.zoom * Math.exp(-e.deltaY * 0.01), 0.5, 2.5) }))
+      const rect = el.getBoundingClientRect()
+      const x = e.clientX - rect.left - rect.width / 2
+      const y = e.clientY - rect.top - rect.height / 2
+      setMoving(true)
+      setView((v) =>
+        zoomAround(
+          v,
+          { w: rect.width, h: rect.height },
+          { x, y, distance: 1 },
+          { x, y, distance: Math.exp(-e.deltaY * 0.01) },
+        ),
+      )
+      clearTimeout(wheelTimer)
+      wheelTimer = window.setTimeout(() => {
+        if (!drag.current && !pinch.current) setMoving(false)
+      }, 110)
     }
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.code === 'Space' && (e.type === 'keyup' || e.target === el))
@@ -108,12 +144,15 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
       setSpace(false)
       setMoving(false)
       drag.current = undefined
+      pinch.current = undefined
+      touches.current.clear()
     }
     el.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', key)
     window.addEventListener('blur', blur)
     return () => {
+      clearTimeout(wheelTimer)
       el.removeEventListener('wheel', wheel)
       window.removeEventListener('keydown', key)
       window.removeEventListener('keyup', key)
@@ -123,8 +162,48 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
   const limitX = frame.w * 0.46,
     limitY = frame.h * 0.46
   function start(e: PointerEvent<HTMLElement>, group?: PlacedGroup) {
-    if (!e.isPrimary || drag.current || e.button === 2) return
     if (group) e.stopPropagation()
+    if (e.button === 2) return
+    const el = root.current!
+    if (e.pointerType === 'touch') {
+      const points = touches.current
+      if (e.isPrimary) points.clear()
+      points.set(e.pointerId, [e.clientX, e.clientY])
+      if (points.size >= 2) {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        if (points.size === 2) {
+          drag.current = undefined
+          pinch.current = { start: pinchAnchor(points, el.getBoundingClientRect()), view }
+          setMoving(true)
+        }
+        return
+      }
+      // A 44 px touch area can cover the neighbours of a small line of text.
+      // Prefer the closest actual outline box over an expanded hit area.
+      if (flat) {
+        const candidates = [...el.querySelectorAll<HTMLElement>('.drag-target')]
+        let closest = Infinity
+        candidates.forEach((target, i) => {
+          const r = target.getBoundingClientRect()
+          const dx = Math.max(0, r.left - e.clientX, e.clientX - r.right)
+          const dy = Math.max(0, r.top - e.clientY, e.clientY - r.bottom)
+          const d = Math.hypot(dx, dy)
+          if (dx > Math.max(5, (44 - r.width) / 2) || dy > Math.max(5, (44 - r.height) / 2)) return
+          if (d < closest || (d === closest && target === document.activeElement)) {
+            closest = d
+            group = groups[i]
+          }
+        })
+      }
+    }
+    if (!e.isPrimary || drag.current) return
+    if (space || e.button === 1 || e.shiftKey) group = undefined
+    if (group) {
+      e.preventDefault()
+      el.querySelector<HTMLElement>('[data-group="' + group.id + '"]')?.focus({
+        preventScroll: true,
+      })
+    }
     e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = {
       pointer: e.pointerId,
@@ -132,16 +211,35 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
       y: e.clientY,
       view,
       pan: space || e.shiftKey || e.button === 1 || flat,
-      group: space ? undefined : group,
+      group,
       moved: false,
     }
   }
   function moveGroup(group: PlacedGroup, x: number, y: number, key: string) {
-    const dx = clamp(Math.round(x * 10) / 10, group.min[0], group.max[0])
-    const dy = clamp(Math.round(y * 10) / 10, group.min[1], group.max[1])
-    edit({ offsets: { ...card.offsets, [group.id]: [dx, dy] } }, key)
+    const offsets = { ...card.offsets }
+    if (x === 0 && y === 0) {
+      if (!offsets[group.id]) return
+      delete offsets[group.id]
+    } else {
+      const offset = fitOffset(
+        group.min,
+        group.max,
+        [Math.round(x * 10) / 10, Math.round(y * 10) / 10],
+        group.innerRadius,
+      )
+      if (offsets[group.id]?.every((n, i) => n === offset[i])) return
+      offsets[group.id] = offset
+    }
+    edit({ offsets }, key)
   }
   function move(e: PointerEvent<HTMLElement>) {
+    const points = touches.current
+    if (points.has(e.pointerId)) points.set(e.pointerId, [e.clientX, e.clientY])
+    if (pinch.current && points.size >= 2) {
+      const end = pinchAnchor(points, root.current!.getBoundingClientRect())
+      setView(zoomAround(pinch.current.view, frame, pinch.current.start, end))
+      return
+    }
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     const dx = e.clientX - d.x,
@@ -150,6 +248,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
     d.moved = true
     const g = d.group
     if (g) {
+      setMoving(true)
       moveGroup(g, g.offset[0] + dx / scale, g.offset[1] + dy / scale, 'drag-' + g.id)
       return
     }
@@ -174,6 +273,11 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
     })
   }
   function end(e: PointerEvent<HTMLElement>) {
+    touches.current.delete(e.pointerId)
+    if (pinch.current && touches.current.size < 2) {
+      pinch.current = undefined
+      setMoving(false)
+    }
     if (drag.current?.pointer !== e.pointerId) return
     drag.current = undefined
     setMoving(false)
@@ -221,7 +325,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
         role="group"
         aria-label={
           flat
-            ? 'Flat view. Drag elements or focus them and use arrow keys.'
+            ? 'Flat view. Drag or use arrows to move elements by 1 mm. Hold Alt for 0.1 mm or Shift for 5 mm. Home resets a position.'
             : '3D card. Drag or use arrow keys to rotate. Shift and drag to pan. Press Home to reset.'
         }
         tabIndex={0}
@@ -238,6 +342,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
           groups.map((g) => (
             <button
               key={g.id}
+              data-group={g.id}
               className="drag-target"
               type="button"
               aria-label={'Move ' + groupLabels[g.id].toLowerCase()}
@@ -252,7 +357,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
                 const axis = axes[e.key]
                 if (axis) {
                   e.preventDefault()
-                  const step = e.shiftKey ? 1 : 0.1
+                  const step = e.altKey ? 0.1 : e.shiftKey ? 5 : 1
                   moveGroup(
                     g,
                     g.offset[0] + axis[0] * step,
@@ -260,7 +365,10 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
                     'nudge-' + g.id,
                   )
                 }
-                if (e.key === 'Home' || e.key === 'Enter') moveGroup(g, 0, 0, 'center-' + g.id)
+                if (e.key === 'Home') {
+                  e.preventDefault()
+                  moveGroup(g, 0, 0, 'center-' + g.id)
+                }
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation()
@@ -301,8 +409,10 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
         <div className="inline-actions">
           {flat && Object.keys(card.offsets).length > 0 && (
             <button className="button floating reset-layout" onClick={() => edit({ offsets: {} })}>
-              <Undo2 size={15} />
-              Reset layout
+              <RotateCcwSquare size={15} />
+              <span>
+                Reset<span> layout</span>
+              </span>
             </button>
           )}
           <IconButton
@@ -362,7 +472,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
           </IconButton>
           <i className="divider" />
           <IconButton label="Reset view" onClick={reset}>
-            {changed ? <RotateCcw size={16} /> : <Scan size={17} />}
+            {changed ? <RotateCcw size={16} /> : <Focus size={17} />}
           </IconButton>
         </div>
       </div>

@@ -111,3 +111,32 @@ export function contrast(a: string, b: string) {
     lb = luminance(b)
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
 }
+
+/** The offset rectangle already includes the inset from the straight edges.
+ * Its corners follow the card's inner radius. Project onto that arc, including
+ * when the element is wider than the straight part of the card. */
+export function fitOffset(min: Point, max: Point, offset: Point, innerRadius: number): Point {
+  const x = clamp(offset[0], min[0], max[0])
+  const y = clamp(offset[1], min[1], max[1])
+  const r = Math.max(0, innerRadius)
+  const inside = (a: number, b: number) => {
+    const dx = Math.max(0, r - Math.min(a - min[0], max[0] - a))
+    const dy = Math.max(0, r - Math.min(b - min[1], max[1] - b))
+    return dx * dx + dy * dy <= r * r
+  }
+  if (inside(x, y)) return [x, y]
+  const rx = Math.min(r, (max[0] - min[0]) / 2)
+  const ry = Math.min(r, (max[1] - min[1]) / 2)
+  const dx = clamp(x, min[0] + rx, max[0] - rx) - x
+  const dy = clamp(y, min[1] + ry, max[1] - ry) - y
+  let low = 0,
+    high = 1
+  // An element can touch two arcs at once. Find the shortest safe step
+  // towards the shared interior with under 0.001 mm of error.
+  for (let i = 0; i < 16; i++) {
+    const t = (low + high) / 2
+    if (inside(x + dx * t, y + dy * t)) high = t
+    else low = t
+  }
+  return [x + dx * high, y + dy * high]
+}

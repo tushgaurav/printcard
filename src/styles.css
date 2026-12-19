@@ -404,6 +404,10 @@ strong {
   inset: -5px;
   content: '';
 }
+.drag-target:focus,
+.drag-target:active {
+  z-index: 1;
+}
 .drag-target:not(:disabled):active {
   transform: none;
 }
@@ -432,6 +436,7 @@ strong {
 .stage-top,
 .stage-bottom {
   position: absolute;
+  z-index: 2;
   left: var(--gutter);
   right: var(--gutter);
   display: flex;
@@ -2087,11 +2092,12 @@ input[type='range']::-moz-range-thumb {
     bottom: 12px;
   }
   .reset-layout {
-    font-size: 0;
-    padding: 0;
-    width: 34px;
+    padding: 0 9px;
     height: 34px;
-    gap: 0;
+    gap: 4px;
+  }
+  .reset-layout span span {
+    display: none;
   }
   .stage-top .inline-actions {
     gap: 6px;
@@ -2228,6 +2234,9 @@ input[type='range']::-moz-range-thumb {
   }
 }
 @media (max-width: 365px) {
+  .reset-layout .lucide {
+    display: none;
+  }
   .app {
     --panel-padding: 16px;
     --gutter: 11px;
@@ -2321,6 +2330,12 @@ input[type='range']::-moz-range-thumb {
   }
 }
 @media (pointer: coarse) {
+  .drag-target::after {
+    inset: 50% auto auto 50%;
+    width: max(44px, 100% + 10px);
+    height: max(44px, 100% + 10px);
+    transform: translate(-50%, -50%);
+  }
   input:not([type='range'], [type='color'], [type='file']),
   .field-box input:not([type='range'], [type='color']),
   .number-input input[type='number'],

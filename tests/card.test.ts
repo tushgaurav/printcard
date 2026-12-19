@@ -109,3 +109,33 @@ test('Small contact type preserves printable dot islands without enlarging displ
   const display = lettering('.', 0, 10, { face: 'detail', size: 10, width: 50 })
   assert.ok(display.shapes[0][0].length > 4)
 })
+
+test('All moveable groups stay inside rounded corners, even on a narrow card', () => {
+  for (const preset of [...cardSizes, { width: 55, height: 40 }]) {
+    for (const [x, y] of [
+      [-100, -100],
+      [100, -100],
+      [100, 100],
+      [-100, 100],
+    ]) {
+      const card: Card = {
+        ...defaultCard,
+        ...preset,
+        radius: 12,
+        qr: true,
+        offsets: {
+          name: [x, y],
+          role: [x, y],
+          contacts: [x, y],
+          logo: [x, y],
+          qr: [x, y],
+        },
+      }
+      for (const group of compose(card).groups) {
+        const dx = Math.max(0, 12 - Math.min(group.x, card.width - group.x - group.w))
+        const dy = Math.max(0, 12 - Math.min(group.y, card.height - group.y - group.h))
+        assert.ok(Math.hypot(dx, dy) <= 11.000001, group.id + ' is outside the 1 mm border')
+      }
+    }
+  }
+})

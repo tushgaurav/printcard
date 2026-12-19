@@ -1,14 +1,20 @@
 import type { Ink, PrintModel, Point, Shape } from '../print/model'
 import type { Card, Group } from './templates'
 import { getTemplate, groupLabels } from './templates'
-import { bounds, clamp, contrast, transform, type Bounds } from './geometry'
+import { bounds, fitOffset, contrast, transform, type Bounds } from './geometry'
 import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
 import { qrArt } from './qr'
 
 export type Issue = { level: 'error' | 'warning'; message: string }
-export type PlacedGroup = Bounds & { id: Group; offset: Point; min: Point; max: Point }
+export type PlacedGroup = Bounds & {
+  id: Group
+  offset: Point
+  min: Point
+  max: Point
+  innerRadius: number
+}
 export type Composition = {
   model: PrintModel
   groups: PlacedGroup[]
@@ -128,13 +134,12 @@ export function compose(card: Card): Composition {
   const add = (id: Group, layers: Partial<Record<Ink, Shape[]>>, zone?: Bounds) => {
     const b = zone || bounds([...(layers.text ?? []), ...(layers.accent ?? [])])
     if (!Number.isFinite(b.x)) return
-    const [ox, oy] = card.offsets[id] || [0, 0]
     const inset = 1
+    const innerRadius = radius - inset
     const min: Point = [inset - b.x, inset - b.y],
       max: Point = [width - inset - b.x - b.w, height - inset - b.y - b.h]
-    const dx = clamp(ox, min[0], max[0]),
-      dy = clamp(oy, min[1], max[1])
-    groups.push({ ...b, x: b.x + dx, y: b.y + dy, id, min, max, offset: [dx, dy] })
+    const [dx, dy] = fitOffset(min, max, card.offsets[id] || [0, 0], innerRadius)
+    groups.push({ ...b, x: b.x + dx, y: b.y + dy, id, min, max, innerRadius, offset: [dx, dy] })
     const parts: Bounds[] = []
     for (const ink of ['text', 'accent'] as const) {
       const shapes = layers[ink]

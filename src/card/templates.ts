@@ -31,7 +31,7 @@ export const markNames = {
   initials: 'Initials',
 }
 export type MarkId = keyof typeof markNames
-export type Layout = 'classic' | 'center' | 'split' | 'poster' | 'stack' | 'folio'
+export type Layout = 'classic' | 'center' | 'split' | 'poster' | 'stack' | 'folio' | 'emblem'
 export type Palette = PrintModel['colors']
 export type Collection = 'Minimal' | 'Geometric' | 'Organic' | 'Bold'
 
@@ -220,6 +220,74 @@ export const templates = [
     '#fffffe',
     '#f5ed44',
   ),
+  template(
+    'summit',
+    'Summit',
+    'Organic',
+    'folio',
+    'outfit',
+    'peaks',
+    '#f5ebcd',
+    '#153c35',
+    '#c34825',
+  ),
+  template(
+    'monogram',
+    'Monogram',
+    'Minimal',
+    'emblem',
+    'space',
+    'initials',
+    '#e8e3ed',
+    '#231d30',
+    '#5c29bc',
+  ),
+  template(
+    'kiln',
+    'Kiln',
+    'Geometric',
+    'poster',
+    'archivo',
+    'grid',
+    '#c12c17',
+    '#fff3dc',
+    '#ffd580',
+  ),
+  template(
+    'cameo',
+    'Cameo',
+    'Minimal',
+    'center',
+    'fraunces',
+    'diamond',
+    '#481728',
+    '#ffeccb',
+    '#ecb876',
+  ),
+  template('pulse', 'Pulse', 'Bold', 'classic', 'space', 'ribbon', '#121416', '#f4f6ee', '#c1ff4e'),
+  template(
+    'ginkgo',
+    'Ginkgo',
+    'Organic',
+    'split',
+    'bodoni',
+    'stem',
+    '#e5f1d4',
+    '#18382b',
+    '#2e7146',
+  ),
+  template(
+    'atlas',
+    'Atlas',
+    'Geometric',
+    'classic',
+    'mono',
+    'orbit',
+    '#ffaf82',
+    '#381629',
+    '#7c2135',
+  ),
+  template('press', 'Press', 'Bold', 'folio', 'oswald', 'bolt', '#d0f8e7', '#102b33', '#0159c3'),
 ] as const
 export type Template = (typeof templates)[number]
 export type TemplateId = Template['id']

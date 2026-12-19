@@ -90,13 +90,23 @@ function presetLayout(card: Card): Placement {
         width: 40.4,
         splitName: true,
       }
+    case 'emblem':
+      return {
+        ...base,
+        nameY: 18.2,
+        roleY: 24.15,
+        width: 36.2,
+        contactWidth: 36.5,
+        nameSize: 8.9,
+        logo: [64.5, 27.5, 19],
+      }
     case 'folio':
       return {
         ...base,
         logo: [72.5, 11.6, 10.3],
         nameY: 16.25,
         roleY: 23.5,
-        nameSize: 10.4,
+        nameSize: id === 'press' ? 12.5 : 10.4,
         width: id === 'coast' ? 55 : 54,
         contactWidth: 41,
       }
@@ -116,7 +126,7 @@ function layoutFor(card: Card): Placement {
     const x = 6.3 + width / 2
     return { ...fit, x, contactX: x, logo: [x, 10.3, 7.35] }
   }
-  if (layout === 'folio')
+  if (layout === 'folio' || layout === 'emblem')
     return { ...fit, nameY: 14.25, roleY: 20.8, nameSize: 8, logo: [10.2, 29.3, 7.8] }
   if (layout === 'stack') return { ...fit, logo: [6.3 + width - 3.4, 9.86, 6.8] }
   return fit
@@ -186,10 +196,14 @@ export function compose(card: Card): Composition {
   const anchor = (x: number) => (swap ? width - x : x)
   if (card.pattern && !card.qr)
     art.accent = transform(getPattern(card.template), anchor(0), 0, swap ? -sx : sx, sy)
-  const split = template.layout === 'split' || (card.qr && template.layout === 'folio')
-  const sideLogo = (!card.qr && template.layout === 'folio') || template.layout === 'stack'
+  const sideMark = template.layout === 'folio' || template.layout === 'emblem'
+  const split = template.layout === 'split' || (card.qr && sideMark)
+  const sideLogo = (!card.qr && sideMark) || template.layout === 'stack'
   const separator = card.pattern && !card.qr && template.id === 'editorial'
-  const openColumn = !card.qr && (!card.pattern || template.id === 'plain')
+  const openColumn =
+    !card.qr &&
+    (!card.pattern || template.id === 'plain') &&
+    !(template.layout === 'emblem' && card.logoEnabled)
   const [mx, my, ms] = layout.logo
   const logoSize = ((ms * card.logoSize) / 100) * s
   const logo = card.logoEnabled

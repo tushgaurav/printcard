@@ -1,0 +1,5 @@
+dist
+public/type
+playwright-report
+test-results
+package-lock.json

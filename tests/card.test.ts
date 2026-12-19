@@ -1,0 +1,97 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { applyTemplate, defaultCard, templates, cardSizes, type Card } from '../src/card/templates'
+import { loadFonts } from '../src/card/type'
+import { compose } from '../src/card/compose'
+import { qrPayload } from '../src/card/qr'
+import { makeSVG } from '../src/card/svg'
+
+await loadFonts(async (url) => Uint8Array.from(await readFile('public' + url)).buffer)
+
+test('Every preset composes a complete default card with bounded, finite outline groups', () => {
+  for (const template of templates) {
+    const card = applyTemplate(defaultCard, template)
+    const { model, groups, issues } = compose(card)
+    assert.deepEqual(issues, [], template.id)
+    assert.equal(groups.length, 4, template.id)
+    for (const g of groups) {
+      assert.ok(g.x >= 0 && g.x + g.w <= model.width, template.id + ' ' + g.id)
+      assert.ok(g.y >= 0 && g.y + g.h <= model.height, template.id + ' ' + g.id)
+    }
+    for (const layer of Object.values(model.art)) {
+      assert.ok(layer.length)
+      for (const shape of layer)
+        for (const ring of shape) {
+          assert.ok(ring.length >= 3)
+          assert.ok(ring.every((p) => p.every(Number.isFinite)))
+        }
+    }
+  }
+})
+test('A template switch preserves the user’s details, physical settings and uploaded mark', () => {
+  const card: Card = {
+    ...defaultCard,
+    title: 'My card',
+    name: 'Óscar García',
+    logo: 'custom',
+    upload: {
+      name: 'logo.svg',
+      shape: [
+        [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+        ],
+      ],
+    },
+    mode: 'single',
+    finish: 'engraved',
+    height: 51,
+    qr: true,
+  }
+  const updated = applyTemplate(card, templates[8])
+  for (const key of [
+    'title',
+    'name',
+    'contacts',
+    'upload',
+    'logo',
+    'mode',
+    'finish',
+    'height',
+    'qr',
+  ] as const)
+    assert.deepEqual(updated[key], card[key])
+  assert.equal(updated.template, templates[8].id)
+})
+test('Long, accented and mixed-alphabet names fit even when dragged past a card edge', () => {
+  for (const preset of cardSizes) {
+    const card: Card = {
+      ...defaultCard,
+      ...preset,
+      name: 'Văn Đặng · Zając · Αλεξία · Юрий',
+      offsets: { name: [100, 100] },
+    }
+    const { issues, groups } = compose(card)
+    assert.ok(!issues.some((i) => i.level === 'error'), JSON.stringify(issues))
+    const name = groups.find((g) => g.id === 'name')!
+    assert.ok(name.x + name.w <= preset.width && name.y + name.h <= preset.height)
+  }
+})
+test('Unsupported characters are flagged and SVG never contains unescaped user text', () => {
+  const card = { ...defaultCard, name: '<script>alert(1)</script>😄' }
+  const { model, issues } = compose(card)
+  assert.ok(issues.some((i) => i.level === 'error'))
+  const svg = makeSVG(model)
+  assert.ok(svg.includes('width="85mm"'))
+  assert.doesNotMatch(svg, /<script|alert\(|<text|NaN/)
+})
+test('QR targets follow the website, escape vCard fields and report missing data', () => {
+  assert.equal(qrPayload(defaultCard), 'https://morgan.design')
+  assert.ok(qrPayload({ ...defaultCard, qrMode: 'vcard', company: 'A,B' }).includes('ORG:A\\,B'))
+  assert.ok(compose({ ...defaultCard, qr: true }).module > 0.6)
+  assert.ok(
+    compose({ ...defaultCard, qr: true, contacts: [] }).issues.some((i) => i.level === 'error'),
+  )
+})

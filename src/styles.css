@@ -600,6 +600,7 @@ strong {
   pointer-events: none;
 }
 .template-art canvas {
+  object-fit: contain;
   border-radius: inherit;
   width: 100%;
   height: 100%;

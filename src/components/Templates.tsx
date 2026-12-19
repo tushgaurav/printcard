@@ -1,15 +1,15 @@
-import { useDeferredValue, useLayoutEffect, useRef, useState, memo } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, memo, type KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight, LayoutGrid, Check, Search } from 'lucide-react'
 import {
   applyTemplate,
   templates,
-  defaultCard,
   type Card,
   type Collection,
   type Template,
 } from '../card/templates'
 import { compose } from '../card/compose'
-import { renderFlat } from '../viewer/render'
+import { makeCanvas, renderCard, renderFlat } from '../viewer/render'
+import { straight } from '../viewer/projection'
 import { IconButton, Modal } from './Controls'
 
 export const Thumbnail = memo(function Thumbnail({
@@ -20,34 +20,47 @@ export const Thumbnail = memo(function Thumbnail({
   width?: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [visible, setVisible] = useState(false)
   const height = Math.round((width * card.height) / card.width)
   useLayoutEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
+      rootMargin: '260px',
+    })
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    if (!visible) return
     const el = ref.current!
     const ctx = el.getContext('2d')!
     ctx.clearRect(0, 0, width, height)
     const { model } = compose(card)
-    renderFlat(ctx, model, {
+    const surface = {
       cx: width / 2,
       cy: height / 2,
       width,
       height,
       scale: width / card.width,
-    })
-  }, [card, width, height])
+    }
+    if (model.mode === 'single') renderCard(ctx, model, surface, straight, makeCanvas(1, 1), false)
+    else renderFlat(ctx, model, surface)
+  }, [card, width, height, visible])
   return <canvas width={width} height={height} ref={ref} aria-hidden />
 })
 
 type ItemProps = {
   template: Template
   selected: boolean
+  tabIndex?: number
   onChoose: (template: Template) => void
   card: Card
 }
-function TemplateItem({ template, selected, onChoose, card }: ItemProps) {
+function TemplateItem({ template, selected, onChoose, card, tabIndex }: ItemProps) {
   return (
     <button
       type="button"
       className="template-item"
+      tabIndex={tabIndex}
       aria-pressed={selected}
       onClick={() => onChoose(template)}
     >
@@ -63,27 +76,14 @@ function TemplateItem({ template, selected, onChoose, card }: ItemProps) {
     </button>
   )
 }
-const TemplateArt = memo(
-  function TemplateArt({ card, template }: Pick<ItemProps, 'card' | 'template'>) {
-    const sample = applyTemplate(
-      {
-        ...defaultCard,
-        name: card.name,
-        role: card.role,
-        company: card.company,
-        contacts: card.contacts,
-      },
-      template,
-    )
-    return <Thumbnail card={sample} />
-  },
-  (p, n) =>
-    p.template === n.template &&
-    p.card.name === n.card.name &&
-    p.card.role === n.card.role &&
-    p.card.company === n.card.company &&
-    p.card.contacts === n.card.contacts,
-)
+// Include everything that carries across a template change, including
+// the physical shape of the card, QR destination and an uploaded logo.
+const TemplateArt = memo(function TemplateArt({
+  card,
+  template,
+}: Pick<ItemProps, 'card' | 'template'>) {
+  return <Thumbnail card={applyTemplate(card, template)} />
+})
 
 export type GalleryProps = { card: Card; onChoose: (template: Template) => void }
 
@@ -94,7 +94,28 @@ export function TemplateRail({
 }: GalleryProps & { onBrowse: () => void }) {
   const rail = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState({ back: false, next: true })
-  const sample = useDeferredValue(card)
+  const [sample, setSample] = useState(card)
+  const [focused, setFocused] = useState<number>()
+  useEffect(() => {
+    const timer = setTimeout(() => setSample(card), 140)
+    return () => clearTimeout(timer)
+  }, [card])
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    const items = [...event.currentTarget.querySelectorAll('button')]
+    const current = items.indexOf(event.target as HTMLButtonElement)
+    const target = {
+      ArrowLeft: current - 1,
+      ArrowRight: current + 1,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key]
+    if (target === undefined) return
+    event.preventDefault()
+    if (items[target]) {
+      setFocused(target)
+      items[target].focus()
+    }
+  }
   const sync = () => {
     const el = rail.current!
     setScroll({
@@ -112,7 +133,7 @@ export function TemplateRail({
     const el = rail.current!
     const active = el.querySelector<HTMLButtonElement>('[aria-pressed=true]')
     if (active) {
-      const start = active.offsetLeft - el.offsetLeft
+      const start = active.offsetLeft
       if (start < el.scrollLeft || start + active.offsetWidth > el.scrollLeft + el.clientWidth) {
         el.scrollLeft = start - (el.clientWidth - active.offsetWidth) / 2
       }
@@ -155,11 +176,24 @@ export function TemplateRail({
           </IconButton>
         </div>
       </div>
-      <div className="rail-scroll" ref={rail} onScroll={sync}>
-        {templates.map((template) => (
+      <div
+        className="rail-scroll"
+        ref={rail}
+        onScroll={sync}
+        role="group"
+        aria-label="Templates, use left and right arrow keys to browse"
+        onKeyDown={navigate}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(undefined)
+        }}
+      >
+        {templates.map((template, index) => (
           <TemplateItem
             key={template.id}
             card={sample}
+            tabIndex={
+              (focused === undefined ? card.template === template.id : focused === index) ? 0 : -1
+            }
             selected={card.template === template.id}
             template={template}
             onChoose={onChoose}
@@ -177,6 +211,7 @@ export function TemplateGallery({
 }: { onClose: () => void } & GalleryProps) {
   const [category, setCategory] = useState<Collection | 'All'>('All')
   const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
   const shown = templates.filter(
     (t) =>
       (category === 'All' || t.category === category) &&
@@ -186,6 +221,7 @@ export function TemplateGallery({
     <Modal
       title="Templates"
       description="Try a new layout and palette with your current details."
+      initialFocus={matchMedia('(pointer: fine)').matches ? search : undefined}
       className="gallery"
       onClose={onClose}
     >
@@ -201,6 +237,7 @@ export function TemplateGallery({
         <div className="field-box gallery-search">
           <Search size={15} />
           <input
+            ref={search}
             aria-label="Search templates"
             type="search"
             value={query}

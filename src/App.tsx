@@ -70,7 +70,6 @@ export default function App() {
           flat={flat}
           onFlat={setFlat}
         />
-        <TemplateRail card={card} onChoose={choose} onBrowse={() => setDialog('gallery')} />
         <aside className="inspector" aria-label="Customize card">
           <div className="tabs" role="group" aria-label="Editor sections">
             {tabs.map(({ id, label, icon: Icon }) => (
@@ -106,6 +105,7 @@ export default function App() {
             )}
           </div>
         </aside>
+        <TemplateRail card={card} onChoose={choose} onBrowse={() => setDialog('gallery')} />
       </main>
       {dialog === 'guide' && (
         <PrintGuide

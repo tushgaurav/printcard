@@ -32,6 +32,7 @@ export default function App() {
   const scroll = useRef<HTMLDivElement>(null)
   const close = () => setDialog(undefined)
   const choose = (template: Template) => edit(applyTemplate(card, template))
+  const keepColors = () => edit({ keepColors: !card.keepColors })
   const show = (tab: Tab) => {
     setPanel(tab)
     setExpanded(false)
@@ -107,7 +108,12 @@ export default function App() {
             )}
           </div>
         </aside>
-        <TemplateRail card={card} onChoose={choose} onBrowse={() => setDialog('gallery')} />
+        <TemplateRail
+          card={card}
+          onChoose={choose}
+          onKeepColors={keepColors}
+          onBrowse={() => setDialog('gallery')}
+        />
       </main>
       {dialog === 'guide' && (
         <PrintGuide
@@ -122,7 +128,9 @@ export default function App() {
       {dialog === 'export' && (
         <ExportDialog composition={composition} card={card} notify={setMessage} onClose={close} />
       )}
-      {dialog === 'gallery' && <TemplateGallery card={card} onClose={close} onChoose={choose} />}
+      {dialog === 'gallery' && (
+        <TemplateGallery card={card} onClose={close} onChoose={choose} onKeepColors={keepColors} />
+      )}
       {message && (
         <div className="toast" role="status">
           <span>{message}</span>

@@ -263,6 +263,8 @@ export type Card = Omit<PrintModel, 'art'> & {
   logoSize: number
   logoInk: Ink
   linkColors: boolean
+  keepColors: boolean
+  swapSides: boolean
   upload?: { name: string; shape: Shape }
   pattern: boolean
   qr: boolean
@@ -291,6 +293,8 @@ export const defaultCard: Card = {
   logo: 'asterisk',
   logoEnabled: true,
   linkColors: false,
+  keepColors: false,
+  swapSides: false,
   logoSize: 100,
   logoInk: 'accent',
   pattern: true,
@@ -314,16 +318,26 @@ export function applyTemplate(card: Card, template: Template): Card {
     template: template.id,
     font: template.font,
     bodyFont: template.font === 'mono' ? 'mono' : 'sans',
-    colors: template.colors,
+    colors: card.keepColors ? card.colors : template.colors,
     nameSize: 100,
     bodySize: 100,
     logoSize: 100,
     pattern: true,
     offsets: {},
     logo: card.logo === 'custom' ? 'custom' : template.mark,
-    logoInk: 'accent',
+    logoInk: card.keepColors ? card.logoInk : 'accent',
     contactIcons: template.layout === 'classic' || template.id === 'circuit',
   }
+}
+/** Horizontal offsets are relative to the template anchors. Reflect them as
+ * well, so that a custom arrangement survives changing the artwork side. */
+export function swapLayout(card: Card): Partial<Card> {
+  const offsets: Card['offsets'] = {}
+  for (const id of Object.keys(card.offsets) as Group[]) {
+    const p = card.offsets[id]
+    if (p) offsets[id] = [-p[0], p[1]]
+  }
+  return { swapSides: !card.swapSides, offsets }
 }
 export function paletteFor(card: Card) {
   return card.linkColors ? { ...card.colors, accent: card.colors.text } : card.colors

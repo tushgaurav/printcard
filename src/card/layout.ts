@@ -127,7 +127,8 @@ export function fitSideMark(logo: Shape[], heading: Shape[], top: number, unit: 
   let bottom = box.y + box.h
   for (const letter of heading) {
     const glyph = bounds([letter])
-    if (glyph.x + glyph.w > box.x - unit) bottom = Math.min(bottom, glyph.y - 1.15 * unit)
+    if (glyph.x + glyph.w > box.x - unit && glyph.x < box.x + box.w + unit)
+      bottom = Math.min(bottom, glyph.y - 1.15 * unit)
   }
   if (bottom >= box.y + box.h || bottom <= top) return logo
   const scale = Math.min(1, (bottom - top) / box.h)

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import {
   applyTemplate,
   defaultCard,
+  swapLayout,
   templates,
   cardSizes,
   totalThickness,
@@ -72,6 +73,46 @@ test('A template switch preserves the user’s details, physical settings and up
   ] as const)
     assert.deepEqual(updated[key], card[key])
   assert.equal(updated.template, templates[8].id)
+})
+
+test('Swapping sides reflows text and moves the logo and QR without reversing their shapes', () => {
+  for (const template of templates) {
+    for (const qr of [false, true]) {
+      const card = { ...applyTemplate(defaultCard, template), qr }
+      const a = compose(card)
+      const b = compose({ ...card, ...swapLayout(card) })
+      assert.deepEqual(b.issues, [], template.id)
+      assert.equal(a.model.art.text.length, b.model.art.text.length)
+      for (const g of a.groups) {
+        const other = b.groups.find((item) => item.id === g.id)!
+        assert.ok(Math.abs(other.x + g.x + g.w - card.width) < 0.15, template.id + ' ' + g.id)
+        assert.ok(Math.abs(other.y - g.y) < 0.015)
+      }
+      // A translation preserves the direction of the first edge on every
+      // glyph and QR cell, including when the name spans multiple lines.
+      a.model.art.text.forEach(([ring], i) => {
+        const other = b.model.art.text[i][0]
+        assert.ok(Math.abs(ring[1][0] - ring[0][0] - (other[1][0] - other[0][0])) < 1e-5)
+      })
+    }
+  }
+  const card: Card = { ...defaultCard, offsets: { name: [3, 2], contacts: [-1, 2] } }
+  const opposite = { ...card, ...swapLayout(card) }
+  assert.deepEqual(opposite.offsets.name, [-3, 2])
+  assert.deepEqual({ ...opposite, ...swapLayout(opposite) }, card)
+})
+
+test('A locked palette keeps filament choices while a template changes the layout', () => {
+  const card: Card = { ...defaultCard, keepColors: true, logoInk: 'text', swapSides: true }
+  const next = applyTemplate(card, templates[2])
+  assert.deepEqual(next.colors, card.colors)
+  assert.equal(next.logoInk, 'text')
+  assert.equal(next.swapSides, true)
+  assert.equal(next.template, 'signal')
+  assert.deepEqual(
+    applyTemplate({ ...card, keepColors: false }, templates[2]).colors,
+    templates[2].colors,
+  )
 })
 test('Long, accented and mixed-alphabet names fit even when dragged past a card edge', () => {
   for (const preset of cardSizes) {

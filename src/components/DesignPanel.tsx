@@ -4,6 +4,7 @@ import {
   fontNames,
   getTemplate,
   paletteFor,
+  swapLayout,
   templates,
   type FontId,
   type Palette,
@@ -349,6 +350,16 @@ export function DesignPanel({ card, edit }: PanelProps) {
       </section>
       <section className="section">
         <h2>Artwork</h2>
+        {(template.layout !== 'center' || card.qr) && (
+          <div className="row control-row">
+            <span>Swap sides</span>
+            <Toggle
+              label="Swap sides"
+              checked={card.swapSides}
+              onChange={() => edit(swapLayout(card))}
+            />
+          </div>
+        )}
         {template.id !== 'plain' && (
           <div className="row control-row">
             <span>Template pattern</span>

@@ -60,6 +60,7 @@ export function IconButton({
 export function Modal({
   title,
   description,
+  headerAction,
   initialFocus,
   onClose,
   children,
@@ -67,6 +68,7 @@ export function Modal({
 }: {
   title: string
   description?: string
+  headerAction?: ReactNode
   initialFocus?: RefObject<HTMLInputElement | null>
   onClose: () => void
   children: ReactNode
@@ -112,6 +114,7 @@ export function Modal({
               <Dialog.Title>{title}</Dialog.Title>
               {description && <Dialog.Description>{description}</Dialog.Description>}
             </div>
+            {headerAction}
             <Dialog.Close className="icon-button close" aria-label="Close dialog">
               <X size={19} />
             </Dialog.Close>

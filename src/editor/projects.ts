@@ -39,6 +39,8 @@ const cardSchema = v.pipe(
     logo: v.picklist([...keys(markNames), 'custom'] as const),
     logoEnabled: v.boolean(),
     linkColors: v.optional(v.boolean(), false),
+    keepColors: v.optional(v.boolean(), false),
+    swapSides: v.optional(v.boolean(), false),
     logoInk: v.picklist(['text', 'accent']),
     logoSize: numeric(40, 200),
     upload: v.optional(v.object({ name: string(300), shape })),

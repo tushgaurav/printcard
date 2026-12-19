@@ -178,8 +178,14 @@ export function compose(card: Card): Composition {
     letters.missing.forEach((c) => missing.add(c))
     return letters.shapes
   }
-  if (card.pattern && !card.qr) art.accent = transform(getPattern(card.template), 0, 0, sx, sy)
   const centered = layout.align === 'center'
+  // Only the background motif reflects. Re-anchor letters, marks and the code
+  // on the opposite side without reversing any of their outlines.
+  const swap = card.swapSides && (!centered || card.qr)
+  const align = centered ? 'center' : swap ? 'right' : 'left'
+  const anchor = (x: number) => (swap ? width - x : x)
+  if (card.pattern && !card.qr)
+    art.accent = transform(getPattern(card.template), anchor(0), 0, swap ? -sx : sx, sy)
   const split = template.layout === 'split' || (card.qr && template.layout === 'folio')
   const sideLogo = (!card.qr && template.layout === 'folio') || template.layout === 'stack'
   const separator = card.pattern && !card.qr && template.id === 'editorial'
@@ -187,14 +193,15 @@ export function compose(card: Card): Composition {
   const [mx, my, ms] = layout.logo
   const logoSize = ((ms * card.logoSize) / 100) * s
   const logo = card.logoEnabled
-    ? mark(card.logo, mx * sx, my * sy, logoSize, card.name, card.font, card.upload?.shape)
+    ? mark(card.logo, anchor(mx * sx), my * sy, logoSize, card.name, card.font, card.upload?.shape)
     : []
   const logoBox = bounds(logo)
-  const x = layout.x * sx
-  const columnWidth = openColumn && !centered ? width - x * 2 : layout.width * sx
+  const x = anchor(layout.x * sx)
+  const columnWidth = openColumn && !centered ? width - layout.x * sx * 2 : layout.width * sx
+  const logoGap = swap ? x - logoBox.x - logoBox.w : logoBox.x - x
   const firstWidth =
     sideLogo && logo.length
-      ? Math.min(columnWidth, logoBox.x - x - (template.id === 'plain' ? 6 : 2) * s)
+      ? Math.min(columnWidth, logoGap - (template.id === 'plain' ? 6 : 2) * s)
       : columnWidth
   const bodyFont = card.bodyFont === 'sans' ? 'detail' : card.bodyFont
   const bodyScale = card.bodySize / 100
@@ -218,7 +225,9 @@ export function compose(card: Card): Composition {
     const baseline = contactY + i * rowGap
     const row = text(
       contact.value,
-      layout.contactX * sx + (centered ? iconSpace / 2 : iconSpace),
+      centered
+        ? anchor(layout.contactX * sx) + iconSpace / 2
+        : anchor(layout.contactX * sx + iconSpace),
       baseline,
       {
         face: bodyFont,
@@ -226,13 +235,15 @@ export function compose(card: Card): Composition {
         width:
           (openColumn && !centered ? width - 2 * layout.contactX * sx : layout.contactWidth * sx) -
           iconSpace,
-        align: layout.align,
+        align,
         tracking: 0,
       },
     )
     lines.push(...row)
     if (card.contactIcons && row.length) {
-      const left = centered ? bounds(row).x - iconSpace : layout.contactX * sx
+      const left = centered
+        ? bounds(row).x - iconSpace
+        : anchor(layout.contactX * sx) - (swap ? iconSize : 0)
       icons.push(
         ...contactMark(
           contact.type,
@@ -257,7 +268,7 @@ export function compose(card: Card): Composition {
       size: layout.nameSize * nameScale * s,
       width: nameWidth,
       tracking: card.font === 'mono' ? -0.025 : -0.026,
-      align: layout.align,
+      align,
     },
     firstWidth,
     stack,
@@ -274,7 +285,7 @@ export function compose(card: Card): Composition {
           ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
           : size * s * bodyScale,
       width: columnWidth,
-      align: layout.align,
+      align,
     })
     row.missing.forEach((c) => missing.add(c))
     identity.push({ id, shapes: row.shapes, size: row.size })
@@ -309,7 +320,7 @@ export function compose(card: Card): Composition {
   add('contacts', { text: lines, accent: icons })
   if (card.qr) {
     const { side } = qrDimensions(card)
-    const qx = width - 4.25 * sx - side,
+    const qx = swap ? 4.25 * sx : width - 4.25 * sx - side,
       qy = (height - side) / 2
     const qr = qrArt(card, side)
     module = qr.module

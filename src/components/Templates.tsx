@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, memo, type KeyboardEvent } from 'react'
-import { ChevronLeft, ChevronRight, LayoutGrid, Check, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LayoutGrid, Check, Lock, LockOpen, Search } from 'lucide-react'
 import {
   applyTemplate,
   templates,
@@ -10,7 +10,7 @@ import {
 import { compose } from '../card/compose'
 import { makeCanvas, renderCard, renderFlat } from '../viewer/render'
 import { straight } from '../viewer/projection'
-import { IconButton, Modal } from './Controls'
+import { IconButton, Modal, Tip } from './Controls'
 
 export const Thumbnail = memo(function Thumbnail({
   card,
@@ -85,11 +85,37 @@ const TemplateArt = memo(function TemplateArt({
   return <Thumbnail card={applyTemplate(card, template)} />
 })
 
-export type GalleryProps = { card: Card; onChoose: (template: Template) => void }
+export type GalleryProps = {
+  card: Card
+  onChoose: (template: Template) => void
+  onKeepColors: () => void
+}
+
+function KeepColors({ card, onKeepColors }: Pick<GalleryProps, 'card' | 'onKeepColors'>) {
+  const Icon = card.keepColors ? Lock : LockOpen
+  return (
+    <Tip
+      label={
+        card.keepColors
+          ? 'Use each template’s own colors'
+          : 'Keep your filament colors when changing templates'
+      }
+    >
+      <button
+        className="text-button keep-colors"
+        aria-pressed={card.keepColors}
+        onClick={onKeepColors}
+      >
+        <Icon size={14} /> Keep colors
+      </button>
+    </Tip>
+  )
+}
 
 export function TemplateRail({
   card,
   onChoose,
+  onKeepColors,
   onBrowse,
 }: GalleryProps & { onBrowse: () => void }) {
   const rail = useRef<HTMLDivElement>(null)
@@ -155,6 +181,7 @@ export function TemplateRail({
       <div className="row rail-top">
         <h2>Templates</h2>
         <div className="rail-actions">
+          <KeepColors card={card} onKeepColors={onKeepColors} />
           <button className="text-button browse" onClick={onBrowse}>
             <LayoutGrid size={15} />
             View all
@@ -207,6 +234,7 @@ export function TemplateRail({
 export function TemplateGallery({
   card,
   onChoose,
+  onKeepColors,
   onClose,
 }: { onClose: () => void } & GalleryProps) {
   const [category, setCategory] = useState<Collection | 'All'>('All')
@@ -220,7 +248,8 @@ export function TemplateGallery({
   return (
     <Modal
       title="Templates"
-      description="Try a new layout and palette with your current details."
+      description="Try a new layout with your current details."
+      headerAction={<KeepColors card={card} onKeepColors={onKeepColors} />}
       initialFocus={matchMedia('(pointer: fine)').matches ? search : undefined}
       className="gallery"
       onClose={onClose}

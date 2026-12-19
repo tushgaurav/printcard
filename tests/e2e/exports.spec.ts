@@ -101,6 +101,12 @@ test('QR codes decode from the actual flat preview and invalid destinations bloc
     return jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data
   }
   await expect.poll(scan).toBe('https://morgan.design')
+  const right = (await area.boundingBox())!.x
+  await click(page, 'Design')
+  await page.getByRole('switch', { name: 'Swap sides' }).click()
+  await expect.poll(async () => (await area.boundingBox())!.x).toBeLessThan(right - 100)
+  await expect.poll(scan).toBe('https://morgan.design')
+  await click(page, 'Content')
   const target = page.getByRole('combobox', { name: 'QR code destination' })
   await target.selectOption('vcard')
   await expect.poll(scan).toContain('EMAIL:alex@morgan.design')
@@ -112,6 +118,35 @@ test('QR codes decode from the actual flat preview and invalid destinations bloc
     .getByRole('textbox', { name: 'QR code link or text' })
     .fill('https://example.com/hello')
   await expect.poll(scan).toBe('https://example.com/hello')
+})
+
+test('A locked palette carries from the rail to the gallery, saved project and 3MF', async ({
+  page,
+}) => {
+  await click(page, 'Keep colors')
+  await click(page, 'View all')
+  const gallery = page.getByRole('dialog')
+  await expect(gallery.getByRole('button', { name: 'Keep colors' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const signal = gallery.getByRole('button', { name: 'Signal', exact: true })
+  await expect
+    .poll(() =>
+      signal
+        .locator('canvas')
+        .evaluate((el) =>
+          Array.from((el as HTMLCanvasElement).getContext('2d')!.getImageData(20, 20, 1, 1).data),
+        ),
+    )
+    .toEqual([36, 37, 39, 255])
+  await signal.click()
+  await page.reload()
+  await expect(button(page, 'Keep colors')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, 'Signal')).toHaveAttribute('aria-pressed', 'true')
+  await click(page, 'Export')
+  const design = read3mf(await download(page, '3mf'))
+  expect(design.materials.map((m) => m.color)).toEqual(['#242527FF', '#FBF9F1FF', '#FF6024FF'])
 })
 
 test('Logo import traces SVG, preserves a cutout and rejects an invalid file', async ({ page }) => {

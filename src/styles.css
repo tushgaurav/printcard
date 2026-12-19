@@ -545,6 +545,18 @@ strong {
   width: 27px;
   height: 27px;
 }
+.keep-colors {
+  flex: none;
+  padding-inline: 8px;
+  border-radius: 7px;
+}
+.keep-colors[aria-pressed='true'] {
+  color: #a7340a;
+  background: #fff0e9;
+}
+.rail-actions .keep-colors {
+  margin-right: 9px;
+}
 .rail-scroll {
   --gap: 15px;
   --num: 6;
@@ -810,7 +822,7 @@ select {
   padding: 0;
   background: none;
 }
-input:is([type='text'], [type='search'], :not([type])):focus,
+input:is([type='text'], [type='search'], :not([type])):not(:where(.field-box input)):focus,
 .field-box:focus-within,
 .number-input:focus-within,
 .field-box[data-state='open'] {
@@ -1564,6 +1576,9 @@ input[type='range']::-moz-range-thumb {
   color: #fff;
   background: #242529;
 }
+.gallery .keep-colors {
+  margin-left: auto;
+}
 .gallery-search {
   height: 35px;
   max-width: 212px;
@@ -2076,6 +2091,7 @@ input[type='range']::-moz-range-thumb {
     gap: 12px;
   }
   .gallery-search {
+    width: 100%;
     max-width: none;
   }
   .gallery .modal-header {
@@ -2250,6 +2266,18 @@ input[type='range']::-moz-range-thumb {
   }
   .gallery-filters {
     padding: 0 18px 10px;
+  }
+  .gallery .modal-header {
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+  .gallery .modal-header p {
+    display: none;
+  }
+  .gallery .keep-colors {
+    font-size: 12px;
+    margin-top: -4px;
+    min-height: 34px;
   }
   .filters {
     overflow-x: auto;

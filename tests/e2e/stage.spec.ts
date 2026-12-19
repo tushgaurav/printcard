@@ -16,7 +16,7 @@ async function drag(page: Page, target: Locator, x: number, y: number) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await expect(button(page, 'Flat view')).toBeVisible()
 })
 

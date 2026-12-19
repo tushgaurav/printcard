@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
-const baseURL = process.env.CARDFORM_URL || 'http://127.0.0.1:4173'
+// Exercise the production bundles and worker under a static hosting subdirectory.
+const baseURL = process.env.CARDFORM_URL?.replace(/\/?$/, '/') || 'http://127.0.0.1:4173/cardform/'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -20,7 +21,8 @@ export default defineConfig({
   webServer: process.env.CARDFORM_URL
     ? undefined
     : {
-        command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
+        command:
+          'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort --base /cardform/',
         url: baseURL,
         timeout: 120_000,
       },

@@ -9,7 +9,7 @@ const root = createRoot(document.getElementById('root')!)
 function boot() {
   root.render(
     <div className="startup" role="status">
-      <img width="34" height="34" src="/cardform.svg" alt="Loading Cardform" />
+      <img width="34" height="34" src="./cardform.svg" alt="Loading Cardform" />
     </div>,
   )
   loadFonts()

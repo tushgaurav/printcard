@@ -11,7 +11,7 @@ async function projectMenu(page: Page, item: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await expect(btn(page, 'Export')).toBeVisible()
 })
 
@@ -154,7 +154,7 @@ test('Reopening the same project file reuses it and invalid files leave the edit
 
 test('Two tabs editing the same card keep both sets of changes', async ({ page, context }) => {
   const second = await context.newPage()
-  await second.goto('/')
+  await second.goto('./')
   await expect(input(second, 'Full name')).toHaveValue('Alex Morgan')
   await input(page, 'Full name').fill('In the first tab')
   await input(second, 'Full name').fill('In the second tab')

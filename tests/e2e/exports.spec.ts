@@ -18,7 +18,7 @@ async function download(page: Page, suffix: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await expect(button(page, 'Export')).toBeVisible()
 })
 

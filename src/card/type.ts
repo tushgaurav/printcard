@@ -26,7 +26,7 @@ let faces: Fonts
 let loading: Promise<void> | undefined
 export function loadFonts(
   read = async (url: string) => {
-    const response = await fetch(url)
+    const response = await fetch('.' + url)
     if (!response.ok) throw new Error('Could not load the card typefaces.')
     return response.arrayBuffer()
   },

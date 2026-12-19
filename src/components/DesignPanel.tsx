@@ -5,7 +5,6 @@ import {
   getTemplate,
   paletteFor,
   templates,
-  type Card,
   type FontId,
   type Palette,
 } from '../card/templates'
@@ -406,7 +405,7 @@ export const fontStyles = (Object.keys(fontNames) as FontId[])
     (id) =>
       '@font-face{font-family:cf-' +
       id +
-      ';font-display:swap;src:url("/type/' +
+      ';font-display:swap;src:url("./type/' +
       fontFiles[id] +
       '.woff") format("woff");}',
   )

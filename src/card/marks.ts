@@ -104,7 +104,7 @@ export function mark(
       for (const r of [5, 3, 1]) {
         const arc: Ring = [
           [-r, 5],
-          ...samples(31, (t, i) => [
+          ...samples(31, (_, i) => [
             -r * Math.cos((i * Math.PI) / 30),
             -r * Math.sin((i * Math.PI) / 30),
           ]),

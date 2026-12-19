@@ -95,7 +95,6 @@ function installCanvasStub(log: { draws: [number, number][] }) {
   class FakeCtx {
     imageSmoothingEnabled = false
     imageSmoothingQuality = 'low'
-    constructor(private w: number, private h: number) {}
     clearRect() {}
     drawImage(_src: unknown, _x: number, _y: number, w: number, h: number) {
       log.draws.push([w, h])
@@ -110,9 +109,8 @@ function installCanvasStub(log: { draws: [number, number][] }) {
     }
   }
   class FakeOffscreenCanvas {
-    constructor(private w: number, private h: number) {}
     getContext() {
-      return new FakeCtx(this.w, this.h)
+      return new FakeCtx()
     }
   }
   const g = globalThis as Record<string, unknown>

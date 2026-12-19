@@ -14,7 +14,10 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/space-grotesk": "^5.3.1",
-    "earcut": "^3.2.5",
+    "@radix-ui/react-dialog": "^1.3.6",
+    "@radix-ui/react-dropdown-menu": "^2.3.1",
+    "@radix-ui/react-popover": "^1.4.1",
+    "@radix-ui/react-tooltip": "^1.5.1",
     "fflate": "^0.8.4",
     "lucide-react": "^1.94.0",
     "manifold-3d": "^4.0.0",
@@ -22,18 +25,16 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
-    "@types/earcut": "^3.0.0",
     "@types/node": "^26.6.12",
     "@types/opentype.js": "^1.3.10",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",

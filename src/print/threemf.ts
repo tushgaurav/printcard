@@ -29,8 +29,9 @@ const escape = (s: string) =>
     (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c] ?? '',
   )
 
-/** 10 nm resolution; identical float32 inputs always print identically. */
-const num = (v: number) => String(Math.round(v * 1e5) / 1e5)
+/** Nine significant digits round-trip every float32. Fixed decimal rounding
+ * can flatten a triangle whose vertices are nearly, but not quite, collinear. */
+const num = (v: number) => String(Number(v.toPrecision(9)))
 
 function meshXml(mesh: MeshData, out: string[]): void {
   const { positions: p, indices: t } = mesh

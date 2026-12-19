@@ -1,7 +1,7 @@
 import { parse, type Font, type PathCommand } from 'opentype.js'
 import type { Point, Ring, Shape } from '../print/model'
 import type { FontId } from './templates'
-import { bounds, samePoint, transform } from './geometry'
+import { bounds, clamp, rect, samePoint, transform } from './geometry'
 
 export const fontFiles = {
   sans: 'dm-sans-latin-700-normal',
@@ -123,10 +123,59 @@ export type TextStyle = {
   tracking?: number
   align?: 'left' | 'center' | 'right'
 }
+
+// The finest cross strokes on these display faces are thinner than one
+// extrusion. Reinforce the contours in physical space, including counters.
+const fineStroke: Partial<Record<FontId, number>> = {
+  bodoni: 0.014,
+  fraunces: 0.029,
+  lora: 0.035,
+}
+
+function winding(ring: Ring) {
+  return ring.reduce((sum, [x, y], i) => {
+    const next = ring[(i + 1) % ring.length]
+    return sum + x * next[1] - next[0] * y
+  }, 0)
+}
+
+function reinforce(shape: Shape, distance: number) {
+  const areas = shape.map(winding)
+  const outer = Math.sign(areas.reduce((a, b) => (Math.abs(a) > Math.abs(b) ? a : b)))
+  return shape.map((ring) => {
+    const normals = ring.map(([x, y], i): Point => {
+      const b = ring[(i + 1) % ring.length]
+      const dx = b[0] - x,
+        dy = b[1] - y
+      const d = outer / (Math.hypot(dx, dy) || 1)
+      return [dy * d, -dx * d]
+    })
+    return ring.map(([x, y], i): Point => {
+      const a = normals[(i + ring.length - 1) % ring.length],
+        b = normals[i]
+      // Limit the miter at sharp joins like the apex of a capital A.
+      const factor = distance / Math.max(0.58, 1 + a[0] * b[0] + a[1] * b[1])
+      return [x + (a[0] + b[0]) * factor, y + (a[1] + b[1]) * factor]
+    })
+  })
+}
+
+function reinforceDot(ring: Ring) {
+  const { x, y, w, h } = bounds([[ring]])
+  // Arachne drops some sub-0.8 mm circular islands. Short straight sides
+  // give it a centreline to follow, preserving punctuation on small type.
+  if (w >= 0.8 || h >= 0.8 || !w || !h || w / h < 0.73 || w / h > 1.35) return ring
+  const side = clamp(Math.max(w, h), 0.54, 0.8)
+  const dot = rect(x + (w - side) / 2, y + h - side, side, side)
+  return winding(ring) < 0 ? dot.reverse() : dot
+}
+
 /** x is the alignment anchor, y the baseline. Fit by optical ink width. */
 export function lettering(text: string, x: number, y: number, style: TextStyle) {
   const primary = faces[style.face]
   const shapes: Shape[] = []
+  const dots = new Set<number>()
+  const serif = style.face !== 'detail' && fineStroke[style.face]
   const missing = new Set<string>()
   const fallbacks = [
     primary,
@@ -147,8 +196,10 @@ export function lettering(text: string, x: number, y: number, style: TextStyle) 
     if (prev !== undefined && lastFont === f)
       cursor += f.getKerningValue(prev, g.index) / f.unitsPerEm
     const shape = glyphShape(f, g.index)
+    if (/[ij.:!;…]/.test(char)) dots.add(shapes.length)
     if (shape.length) shapes.push(shape.map((ring) => ring.map(([gx, gy]) => [gx + cursor, gy])))
-    cursor += (g.advanceWidth ?? f.unitsPerEm) / f.unitsPerEm + (style.tracking || 0)
+    cursor +=
+      (g.advanceWidth ?? f.unitsPerEm) / f.unitsPerEm + (serif ? 0.018 : style.tracking || 0)
     prev = g.index
     lastFont = f
   }
@@ -156,5 +207,12 @@ export function lettering(text: string, x: number, y: number, style: TextStyle) 
   const box = bounds(shapes)
   const size = Math.min(style.size, style.width / box.w)
   const anchor = style.align === 'center' ? 0.5 : style.align === 'right' ? 1 : 0
-  return { shapes: transform(shapes, x - (box.x + anchor * box.w) * size, y, size), size, missing }
+  const weight = serif ? clamp((0.39 - size * serif) / 2, 0, Math.min(0.147, size * 0.021)) : 0
+  const result = transform(shapes, x - (box.x + anchor * box.w) * size, y, size)
+  for (const index of dots) result[index] = result[index].map(reinforceDot)
+  return {
+    shapes: weight ? result.map((shape) => reinforce(shape, weight)) : result,
+    size,
+    missing,
+  }
 }

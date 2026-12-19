@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { applyTemplate, defaultCard, templates, cardSizes, type Card } from '../src/card/templates'
-import { loadFonts } from '../src/card/type'
+import { lettering, loadFonts } from '../src/card/type'
+import { bounds } from '../src/card/geometry'
 import { compose } from '../src/card/compose'
 import { qrPayload } from '../src/card/qr'
 import { makeSVG } from '../src/card/svg'
@@ -94,4 +95,17 @@ test('QR targets follow the website, escape vCard fields and report missing data
   assert.ok(
     compose({ ...defaultCard, qr: true, contacts: [] }).issues.some((i) => i.level === 'error'),
   )
+})
+
+test('Small contact type preserves printable dot islands without enlarging display type', () => {
+  const { shapes } = lettering('i.j:', 0, 10, { face: 'detail', size: 3.35, width: 50 })
+  const dots = shapes.flat().filter((ring) => bounds([[ring]]).h < 0.8)
+  assert.equal(dots.length, 5)
+  for (const ring of dots) {
+    const box = bounds([[ring]])
+    assert.equal(ring.length, 4)
+    assert.ok(box.w >= 0.539 && box.h >= 0.539)
+  }
+  const display = lettering('.', 0, 10, { face: 'detail', size: 10, width: 50 })
+  assert.ok(display.shapes[0][0].length > 4)
 })

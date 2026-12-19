@@ -9,10 +9,22 @@
  * are refused. Nothing leaves the machine.
  */
 import type { Shape } from '../print/model'
-import { LOGO_LIMITS, LogoImportError, traceRaster, type RasterImage, type TraceOptions } from './logoTrace'
+import {
+  LOGO_LIMITS,
+  LogoImportError,
+  prepareTrace,
+  type RasterImage,
+  type TraceOptions,
+} from './logoTrace'
 
 export { LOGO_LIMITS, LogoImportError, analyzeInk, traceRaster } from './logoTrace'
-export type { LogoErrorCode, RasterImage, TraceOptions, InkAnalysis, BackgroundKind } from './logoTrace'
+export type {
+  LogoErrorCode,
+  RasterImage,
+  TraceOptions,
+  InkAnalysis,
+  BackgroundKind,
+} from './logoTrace'
 
 export type ImportLogoOptions = TraceOptions
 export type LogoFormat = 'png' | 'jpeg' | 'webp' | 'svg'
@@ -21,9 +33,14 @@ const ACCEPTED = 'Use a PNG, JPEG, WebP or SVG file.'
 const DECODE_TIMEOUT_MS = 15_000
 
 /** File-input `accept` value matching what importLogo reads. */
-export const LOGO_ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg'
+export const LOGO_ACCEPT =
+  'image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg'
 
 export async function importLogo(file: File, options: ImportLogoOptions = {}): Promise<Shape> {
+  return (await prepareLogo(file)).trace(options)
+}
+
+export async function prepareLogo(file: File) {
   if (!file || file.size === 0) {
     throw new LogoImportError('empty-file', `This file is empty. ${ACCEPTED}`)
   }
@@ -33,19 +50,23 @@ export async function importLogo(file: File, options: ImportLogoOptions = {}): P
   if (file.size > limit) {
     throw new LogoImportError(
       'file-too-large',
-      `This ${format.toUpperCase()} is ${mb(file.size)}; the limit is ${mb(limit)}. ${
-        format === 'svg' ? 'Simplify or optimise the SVG' : 'Export a smaller image (about 1000–2000 px across is plenty)'
+      `This ${format.toUpperCase()} is ${mb(file.size)}. The limit is ${mb(limit)}. ${
+        format === 'svg'
+          ? 'Simplify or optimise the SVG'
+          : 'Export a smaller image (about 1000–2000 px across is plenty)'
       }.`,
     )
   }
-  const raster = format === 'svg' ? await rasterizeSvg(await file.text()) : await rasterizeBitmap(file)
-  return traceRaster(raster, options)
+  const raster =
+    format === 'svg' ? await rasterizeSvg(await file.text()) : await rasterizeBitmap(file)
+  return prepareTrace(raster)
 }
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 0)} MB`
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((v, i) => b[at + i] === v)
-const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.subarray(from, to))
+const ascii = (b: Uint8Array, from: number, to: number) =>
+  String.fromCharCode(...b.subarray(from, to))
 
 /**
  * Identifies the format from the file's bytes (the name and MIME type only help
@@ -58,7 +79,10 @@ export function sniffLogoFormat(head: Uint8Array, name = '', type = ''): LogoFor
 
   const lower = name.toLowerCase()
   if (ascii(head, 0, 4) === 'GIF8') {
-    throw new LogoImportError('unsupported-type', `GIF isn't supported. Save the logo as PNG instead.`)
+    throw new LogoImportError(
+      'unsupported-type',
+      `GIF isn't supported. Save the logo as PNG instead.`,
+    )
   }
   if (ascii(head, 0, 4) === '%PDF' || ascii(head, 0, 4) === '%!PS') {
     throw new LogoImportError(
@@ -69,25 +93,43 @@ export function sniffLogoFormat(head: Uint8Array, name = '', type = ''): LogoFor
   if (startsWith(head, [0x1f, 0x8b])) {
     throw new LogoImportError(
       'unsupported-type',
-      lower.endsWith('.svgz') ? 'Compressed SVG (.svgz) isn\'t supported. Save it as a plain .svg.' : `Compressed files aren't supported. ${ACCEPTED}`,
+      lower.endsWith('.svgz')
+        ? "Compressed SVG (.svgz) isn't supported. Save it as a plain .svg."
+        : `Compressed files aren't supported. ${ACCEPTED}`,
     )
   }
   if (ascii(head, 4, 8) === 'ftyp') {
     const brand = ascii(head, 8, 12)
     const kind = /^avi/.test(brand) ? 'AVIF' : 'HEIC/HEIF'
-    throw new LogoImportError('unsupported-type', `${kind} isn't supported. Export the logo as PNG or JPEG.`)
+    throw new LogoImportError(
+      'unsupported-type',
+      `${kind} isn't supported. Export the logo as PNG or JPEG.`,
+    )
   }
   if (ascii(head, 0, 2) === 'BM') {
     throw new LogoImportError('unsupported-type', `BMP isn't supported. ${ACCEPTED}`)
   }
 
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(head).replace(/^\uFEFF/, '').trimStart()
+  const text = new TextDecoder('utf-8', { fatal: false })
+    .decode(head)
+    .replace(/^\uFEFF/, '')
+    .trimStart()
   const hinted = lower.endsWith('.svg') || type === 'image/svg+xml'
   if (text.startsWith('<') && (/<svg[\s>/:]/i.test(text) || hinted)) return 'svg'
   throw new LogoImportError('unsupported-type', `This doesn't look like an image file. ${ACCEPTED}`)
 }
 
-const UNIT_PX: Record<string, number> = { '': 1, px: 1, pt: 4 / 3, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, em: 16, ex: 8 }
+const UNIT_PX: Record<string, number> = {
+  '': 1,
+  px: 1,
+  pt: 4 / 3,
+  pc: 16,
+  mm: 96 / 25.4,
+  cm: 96 / 2.54,
+  in: 96,
+  em: 16,
+  ex: 8,
+}
 
 function parseLength(v: string | undefined): number | null {
   if (v === undefined) return null
@@ -99,8 +141,12 @@ function parseLength(v: string | undefined): number | null {
 
 function parseViewBox(v: string | undefined): { w: number; h: number } | null {
   if (v === undefined) return null
-  const parts = v.trim().split(/[\s,]+/).map(Number)
-  if (parts.length !== 4 || !parts.every(Number.isFinite) || parts[2] <= 0 || parts[3] <= 0) return null
+  const parts = v
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  if (parts.length !== 4 || !parts.every(Number.isFinite) || parts[2] <= 0 || parts[3] <= 0)
+    return null
   return { w: parts[2], h: parts[3] }
 }
 
@@ -131,7 +177,10 @@ export interface PreparedSvg {
  * namespace (an <img> renders nothing without it). Works on text; nothing is
  * parsed into a DOM.
  */
-export function prepareSvgForRaster(text: string, maxSide: number = LOGO_LIMITS.workingSize): PreparedSvg {
+export function prepareSvgForRaster(
+  text: string,
+  maxSide: number = LOGO_LIMITS.workingSize,
+): PreparedSvg {
   const src = text.replace(/^\uFEFF/, '')
   if (/<!ENTITY/i.test(src)) {
     throw new LogoImportError(
@@ -142,7 +191,11 @@ export function prepareSvgForRaster(text: string, maxSide: number = LOGO_LIMITS.
   // Blank out comments (same length) so a commented-out <svg> isn't mistaken for the root.
   const searchable = src.replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
   const start = searchable.search(/<svg[\s>/]/i)
-  if (start < 0) throw new LogoImportError('invalid-svg', 'No <svg> element was found in this file. Re-export it as SVG or PNG.')
+  if (start < 0)
+    throw new LogoImportError(
+      'invalid-svg',
+      'No <svg> element was found in this file. Re-export it as SVG or PNG.',
+    )
   let end = -1
   let quote = ''
   for (let i = start + 4; i < src.length; i++) {
@@ -155,7 +208,11 @@ export function prepareSvgForRaster(text: string, maxSide: number = LOGO_LIMITS.
       break
     }
   }
-  if (end < 0) throw new LogoImportError('invalid-svg', 'This SVG is malformed (its <svg> tag never closes). Re-export it as SVG or PNG.')
+  if (end < 0)
+    throw new LogoImportError(
+      'invalid-svg',
+      'This SVG is malformed (its <svg> tag never closes). Re-export it as SVG or PNG.',
+    )
 
   let body = src.slice(start + 4, end)
   const selfClosing = /\/\s*$/.test(body)
@@ -210,7 +267,10 @@ function createContext(width: number, height: number): Ctx2D {
     ctx = canvas.getContext('2d', { willReadFrequently: true })
   }
   if (!ctx) {
-    throw new LogoImportError('unsupported-environment', 'This browser can\'t process images here. Try a current version of Chrome, Firefox, Safari or Edge.')
+    throw new LogoImportError(
+      'unsupported-environment',
+      "This browser can't process images here. Try a current version of Chrome, Firefox, Safari or Edge.",
+    )
   }
   return ctx
 }
@@ -232,20 +292,27 @@ function drawToRaster(source: CanvasImageSource, srcW: number, srcH: number): Ra
   } catch {
     throw new LogoImportError(
       'unreadable-pixels',
-      'The browser blocked reading this image\'s pixels (usually an SVG with embedded HTML or external content). Export the logo as PNG instead.',
+      "The browser blocked reading this image's pixels (usually an SVG with embedded HTML or external content). Export the logo as PNG instead.",
     )
   }
 }
 
 function loadImage(url: string, failure: LogoImportError): Promise<HTMLImageElement> {
   if (typeof Image === 'undefined') {
-    return Promise.reject(new LogoImportError('unsupported-environment', 'Image import needs a browser.'))
+    return Promise.reject(
+      new LogoImportError('unsupported-environment', 'Image import needs a browser.'),
+    )
   }
   return new Promise((resolve, reject) => {
     const img = new Image()
     const timer = setTimeout(() => {
       img.src = ''
-      reject(new LogoImportError('decode-failed', 'The image took too long to render. Simplify it or export it as PNG.'))
+      reject(
+        new LogoImportError(
+          'decode-failed',
+          'The image took too long to render. Simplify it or export it as PNG.',
+        ),
+      )
     }, DECODE_TIMEOUT_MS)
     img.onload = () => {
       clearTimeout(timer)
@@ -266,7 +333,10 @@ async function rasterizeSvg(text: string): Promise<RasterImage> {
   try {
     const img = await loadImage(
       url,
-      new LogoImportError('invalid-svg', 'This SVG couldn\'t be rendered; it may be malformed. Open and re-save it in a vector editor, or export as PNG.'),
+      new LogoImportError(
+        'invalid-svg',
+        "This SVG couldn't be rendered; it may be malformed. Open and re-save it in a vector editor, or export as PNG.",
+      ),
     )
     return drawToRaster(img, prepared.width, prepared.height)
   } finally {
@@ -277,7 +347,7 @@ async function rasterizeSvg(text: string): Promise<RasterImage> {
 async function rasterizeBitmap(file: File): Promise<RasterImage> {
   const failure = new LogoImportError(
     'decode-failed',
-    'This image couldn\'t be read. It may be damaged or use an unusual encoding; open it and save it again as PNG.',
+    "This image couldn't be read. It may be damaged or use an unusual encoding; open it and save it again as PNG.",
   )
   if (typeof createImageBitmap === 'function') {
     let bitmap: ImageBitmap

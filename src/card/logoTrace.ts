@@ -82,13 +82,22 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 function assertRaster(img: RasterImage) {
   const { width: w, height: h, data } = img
   if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) {
-    throw new LogoImportError('decode-failed', 'The image has no pixels. Try re-exporting it as PNG.')
+    throw new LogoImportError(
+      'decode-failed',
+      'The image has no pixels. Try re-exporting it as PNG.',
+    )
   }
   if (w > LOGO_LIMITS.maxTraceSide || h > LOGO_LIMITS.maxTraceSide) {
-    throw new LogoImportError('too-complex', `The image is too large to trace (${w}×${h}). Scale it down first.`)
+    throw new LogoImportError(
+      'too-complex',
+      `The image is too large to trace (${w}×${h}). Scale it down first.`,
+    )
   }
   if (data.length < w * h * 4) {
-    throw new LogoImportError('decode-failed', 'The image data is incomplete. Try re-exporting it as PNG.')
+    throw new LogoImportError(
+      'decode-failed',
+      'The image data is incomplete. Try re-exporting it as PNG.',
+    )
   }
 }
 
@@ -250,20 +259,35 @@ const CORNERS = [
 
 /** Index = case, or case + 16 for a saddle whose centre is ink. Segments run with ink on the +cross side. */
 const SEGMENTS: [number, number][][] = (() => {
-  const T = 0, R = 1, B = 2, L = 3
+  const T = 0,
+    R = 1,
+    B = 2,
+    L = 3
   const pairs: [number, number][][] = []
   pairs[1] = [[L, B]]
   pairs[2] = [[B, R]]
   pairs[3] = [[L, R]]
   pairs[4] = [[T, R]]
-  pairs[5] = [[T, R], [L, B]] // centre background: two separate ink corners
-  pairs[21] = [[L, T], [B, R]] // centre ink: ink joins across the cell
+  pairs[5] = [
+    [T, R],
+    [L, B],
+  ] // centre background: two separate ink corners
+  pairs[21] = [
+    [L, T],
+    [B, R],
+  ] // centre ink: ink joins across the cell
   pairs[6] = [[T, B]]
   pairs[7] = [[L, T]]
   pairs[8] = [[L, T]]
   pairs[9] = [[T, B]]
-  pairs[10] = [[L, T], [B, R]]
-  pairs[26] = [[T, R], [L, B]]
+  pairs[10] = [
+    [L, T],
+    [B, R],
+  ]
+  pairs[26] = [
+    [T, R],
+    [L, B],
+  ]
   pairs[11] = [[T, R]]
   pairs[12] = [[L, R]]
   pairs[13] = [[B, R]]
@@ -388,7 +412,10 @@ function simplifyRing(r: number[], tol: number): number[] {
     const b = stack.pop()!
     const a = stack.pop()!
     if (b - a < 2) continue
-    const ax = X(a), ay = Y(a), bx = X(b), by = Y(b)
+    const ax = X(a),
+      ay = Y(a),
+      bx = X(b),
+      by = Y(b)
     let worst = -1
     let worstD = tol2
     for (let k = a + 1; k < b; k++) {
@@ -416,8 +443,21 @@ const SIMPLIFY_TOLERANCES = [0.35, 0.6, 1, 1.5, 2.5] // pixels at working size
  * boundaries have positive shoelace area in these coordinates, holes negative.
  */
 export function traceRaster(img: RasterImage, options: TraceOptions = {}): Shape {
+  return prepareTrace(img).trace(options)
+}
+
+/** An interactive threshold edit reuses the original ink analysis. Drop
+ * the full RGBA image after decoding, retaining one byte per pixel. */
+export function prepareTrace(img: RasterImage) {
   const analysis = analyzeInk(img)
-  const { width: w, height: h } = img
+  const { width, height } = img
+  return {
+    autoThreshold: analysis.autoThreshold,
+    trace: (options: TraceOptions = {}) => traceInk(width, height, analysis, options),
+  }
+}
+
+function traceInk(w: number, h: number, analysis: InkAnalysis, options: TraceOptions): Shape {
   const invert = options.invert === true
   const threshold =
     typeof options.threshold === 'number' && Number.isFinite(options.threshold)
@@ -438,7 +478,7 @@ export function traceRaster(img: RasterImage, options: TraceOptions = {}): Shape
       'no-shape',
       invert
         ? 'Inverting left nothing to print. Turn off invert or adjust the threshold.'
-        : 'No logo shape was found. The image may be blank or too faint against its background: try lowering the threshold, turning on invert, or using a higher-contrast image.',
+        : 'No logo shape was found. The image may be blank or too faint against its background. Try lowering the threshold, turning on invert, or using a higher-contrast image.',
     )
   }
   if (rings.length > LOGO_LIMITS.maxRings) {
@@ -467,7 +507,10 @@ export function traceRaster(img: RasterImage, options: TraceOptions = {}): Shape
     }
   }
   if (simplified.length === 0) {
-    throw new LogoImportError('no-shape', 'No printable logo shape was found. Try lowering the threshold or using a larger image.')
+    throw new LogoImportError(
+      'no-shape',
+      'No printable logo shape was found. Try lowering the threshold or using a larger image.',
+    )
   }
 
   simplified.sort((a, b) => Math.abs(flatArea(b)) - Math.abs(flatArea(a)))
@@ -475,7 +518,10 @@ export function traceRaster(img: RasterImage, options: TraceOptions = {}): Shape
 }
 
 function normalize(rings: number[][]): Shape {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity
   for (const r of rings) {
     for (let i = 0; i < r.length; i += 2) {
       if (r[i] < minX) minX = r[i]

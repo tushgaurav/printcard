@@ -1325,6 +1325,9 @@ input[type='range']::-moz-range-thumb {
 .mark-picker h3 {
   margin: 0 0 12px 3px;
 }
+.remove-upload {
+  margin-top: 12px;
+}
 .mark-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

@@ -26,11 +26,12 @@ import {
   type MarkId,
 } from '../card/templates'
 import { mark } from '../card/marks'
+import { contrast, luminance } from '../card/geometry'
 import { pathString } from '../card/svg'
 import { qrDimensions, qrPayload } from '../card/qr'
 import { type Edit } from '../editor/history'
 import { ClosePanel, Modal, Panel, Select, Slider, Toggle } from './Controls'
-import { importLogo, LOGO_ACCEPT } from '../card/importLogo'
+import { prepareLogo, LOGO_ACCEPT } from '../card/importLogo'
 import type { Shape } from '../print/model'
 
 export type PanelProps = { card: Card; edit: Edit }
@@ -82,33 +83,53 @@ function LogoImport({
   const [error, setError] = useState('')
   const [shape, setShape] = useState<Shape>()
   const [pending, setPending] = useState(true)
+  const [source, setSource] = useState<Awaited<ReturnType<typeof prepareLogo>>>()
   useEffect(() => {
     let active = true
+    setPending(true)
+    setSource(undefined)
+    setShape(undefined)
+    setError('')
+    prepareLogo(file)
+      .then((result) => {
+        if (active) setSource(result)
+      })
+      .catch((error) => {
+        if (active) {
+          setError(error.message)
+          setPending(false)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [file])
+  useEffect(() => {
+    if (!source) return
     setPending(true)
     setError('')
     const timer = setTimeout(
       () => {
-        importLogo(file, { threshold, invert })
-          .then((shape) => {
-            if (active) setShape(shape)
-          })
-          .catch((e) => {
-            if (active) {
-              setError(e.message)
-              setShape(undefined)
-            }
-          })
-          .finally(() => {
-            if (active) setPending(false)
-          })
+        try {
+          setShape(source.trace({ threshold, invert }))
+        } catch (e) {
+          setError(e instanceof Error ? e.message : 'Could not trace the logo.')
+          setShape(undefined)
+        } finally {
+          setPending(false)
+        }
       },
-      threshold === undefined ? 0 : 140,
+      threshold === undefined ? 0 : 90,
     )
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [file, threshold, invert])
+    return () => clearTimeout(timer)
+  }, [source, threshold, invert])
+  const ink = paletteFor(card)[card.logoInk]
+  const proofColor =
+    contrast(ink, card.colors.base) >= 2.5
+      ? ink
+      : luminance(card.colors.base) > 0.18
+        ? '#101010'
+        : '#ffffff'
   const upload = shape ? { name: file.name.slice(0, 300), shape } : undefined
   return (
     <Modal
@@ -121,7 +142,7 @@ function LogoImport({
         <div
           className="logo-proof"
           aria-busy={pending}
-          style={{ background: card.colors.base, color: paletteFor(card)[card.logoInk] }}
+          style={{ background: card.colors.base, color: proofColor }}
         >
           {shape ? (
             <MarkIcon card={{ ...card, upload }} id="custom" />
@@ -142,29 +163,33 @@ function LogoImport({
             {error}
           </p>
         )}
-        <Slider
-          label="Threshold"
-          value={threshold ?? 96}
-          unit=""
-          min={1}
-          max={254}
-          step={1}
-          onChange={setThreshold}
-        />
-        <div className="row">
-          <p className="hint">Lower to include faint areas.</p>
-          <button
-            className="link"
-            disabled={threshold === undefined}
-            onClick={() => setThreshold(undefined)}
-          >
-            {threshold === undefined ? 'Auto' : 'Reset to auto'}
-          </button>
-        </div>
-        <div className="row control-row">
-          <span>Invert silhouette</span>
-          <Toggle label="Invert silhouette" checked={invert} onChange={setInvert} />
-        </div>
+        {source && (
+          <>
+            <Slider
+              label="Threshold"
+              value={threshold ?? source.autoThreshold}
+              unit=""
+              min={1}
+              max={254}
+              step={1}
+              onChange={setThreshold}
+            />
+            <div className="row">
+              <p className="hint">Lower to include faint areas.</p>
+              <button
+                className="link"
+                disabled={threshold === undefined}
+                onClick={() => setThreshold(undefined)}
+              >
+                {threshold === undefined ? 'Auto' : 'Reset to auto'}
+              </button>
+            </div>
+            <div className="row control-row">
+              <span>Invert silhouette</span>
+              <Toggle label="Invert silhouette" checked={invert} onChange={setInvert} />
+            </div>
+          </>
+        )}
       </div>
       <div className="modal-footer">
         <button className="button quiet" onClick={onClose}>
@@ -254,6 +279,21 @@ export function LogoEditor({ card, edit }: PanelProps) {
                 </ClosePanel>
               ))}
             </div>
+            {card.upload && (
+              <ClosePanel asChild>
+                <button
+                  className="link danger remove-upload"
+                  onClick={() =>
+                    edit({
+                      upload: undefined,
+                      ...(card.logo === 'custom' ? { logo: 'asterisk', logoEnabled: false } : {}),
+                    })
+                  }
+                >
+                  <Trash2 size={14} /> Remove uploaded logo
+                </button>
+              </ClosePanel>
+            )}
           </Panel>
           <button
             className="button secondary upload-button"

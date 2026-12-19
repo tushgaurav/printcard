@@ -1,7 +1,8 @@
 import { parse, type Font, type PathCommand } from 'opentype.js'
 import type { Point, Ring, Shape } from '../print/model'
 import type { FontId } from './templates'
-import { bounds, clamp, rect, samePoint, transform } from './geometry'
+import { bounds, clamp, rect, samePoint, signedArea, transform } from './geometry'
+import { systemLettering, reinforceMarks } from './systemType'
 
 export const fontFiles = {
   sans: 'dm-sans-latin-700-normal',
@@ -132,15 +133,8 @@ const fineStroke: Partial<Record<FontId, number>> = {
   lora: 0.035,
 }
 
-function winding(ring: Ring) {
-  return ring.reduce((sum, [x, y], i) => {
-    const next = ring[(i + 1) % ring.length]
-    return sum + x * next[1] - next[0] * y
-  }, 0)
-}
-
 function reinforce(shape: Shape, distance: number) {
-  const areas = shape.map(winding)
+  const areas = shape.map(signedArea)
   const outer = Math.sign(areas.reduce((a, b) => (Math.abs(a) > Math.abs(b) ? a : b)))
   return shape.map((ring) => {
     const normals = ring.map(([x, y], i): Point => {
@@ -167,11 +161,21 @@ function reinforceDot(ring: Ring) {
   if (w >= 0.8 || h >= 0.8 || !w || !h || w / h < 0.73 || w / h > 1.35) return ring
   const side = clamp(Math.max(w, h), 0.54, 0.8)
   const dot = rect(x + (w - side) / 2, y + h - side, side, side)
-  return winding(ring) < 0 ? dot.reverse() : dot
+  return signedArea(ring) < 0 ? dot.reverse() : dot
 }
 
 /** x is the alignment anchor, y the baseline. Fit by optical ink width. */
-export function lettering(text: string, x: number, y: number, style: TextStyle) {
+export function lettering(
+  text: string,
+  x: number,
+  y: number,
+  style: TextStyle,
+): {
+  shapes: Shape[]
+  size: number
+  missing: Set<string>
+  system?: boolean
+} {
   const primary = faces[style.face]
   const shapes: Shape[] = []
   const dots = new Set<number>()
@@ -188,7 +192,8 @@ export function lettering(text: string, x: number, y: number, style: TextStyle) 
   let cursor = 0,
     prev: number | undefined,
     lastFont: Font | undefined
-  for (const char of text.trim().normalize('NFC')) {
+  const line = text.trim().normalize('NFC')
+  for (const char of line) {
     const font = fallbacks.find((f) => f.charToGlyphIndex(char) > 0)
     if (!font) missing.add(char)
     const f = font || primary
@@ -203,16 +208,28 @@ export function lettering(text: string, x: number, y: number, style: TextStyle) 
     prev = g.index
     lastFont = f
   }
+  const system = missing.size ? systemLettering(line, missing) : null
+  if (system) {
+    shapes.splice(0, shapes.length, system)
+    missing.clear()
+    dots.clear()
+  }
   if (!shapes.length) return { shapes: [], size: style.size, missing }
   const box = bounds(shapes)
   const size = Math.min(style.size, style.width / box.w)
   const anchor = style.align === 'center' ? 0.5 : style.align === 'right' ? 1 : 0
-  const weight = serif ? clamp((0.39 - size * serif) / 2, 0, Math.min(0.147, size * 0.021)) : 0
+  const weight =
+    serif && !system ? clamp((0.39 - size * serif) / 2, 0, Math.min(0.147, size * 0.021)) : 0
   const result = transform(shapes, x - (box.x + anchor * box.w) * size, y, size)
   for (const index of dots) result[index] = result[index].map(reinforceDot)
   return {
-    shapes: weight ? result.map((shape) => reinforce(shape, weight)) : result,
+    shapes: system
+      ? reinforceMarks(line, result[0], size)
+      : weight
+        ? result.map((shape) => reinforce(shape, weight))
+        : result,
     size,
     missing,
+    system: !!system,
   }
 }

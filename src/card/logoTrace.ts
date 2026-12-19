@@ -437,6 +437,24 @@ function simplifyRing(r: number[], tol: number): number[] {
 
 const SIMPLIFY_TOLERANCES = [0.35, 0.6, 1, 1.5, 2.5] // pixels at working size
 
+/** Trace antialiased lettering in its original pixel coordinates. Preserve
+ * small diacritics even when the full line spans thousands of pixels. */
+export function traceLettering({ data, width: w, height: h }: RasterImage): Shape {
+  const alpha = new Uint8Array(w * h)
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[4 * i + 3]
+  const raw = isoContours(buildField(alpha, w, h, false), w + 2, h + 2, 127.5)
+  const rings: Shape = []
+  for (const contour of raw) {
+    if (Math.abs(flatArea(contour)) < 1) continue
+    const points = simplifyRing(contour, 0.32)
+    if (points.length < 6) continue
+    const ring: Ring = []
+    for (let i = 0; i < points.length; i += 2) ring.push([points[i], points[i + 1]])
+    rings.push(ring)
+  }
+  return rings
+}
+
 /**
  * Traces the ink of an RGBA raster into one even-odd Shape, fit into the unit
  * square: longest side exactly 1, centred, aspect preserved, y down. Outer

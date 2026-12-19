@@ -89,9 +89,16 @@ export default function App() {
           </div>
           <div className="inspector-scroll" ref={scroll} key={editor.session}>
             {panel === 'content' && (
-              <ContentPanel card={card} edit={edit} qrModule={composition.module} />
+              <ContentPanel
+                card={card}
+                edit={edit}
+                qrModule={composition.module}
+                usesSystemType={composition.usesSystemType}
+              />
             )}
-            {panel === 'design' && <DesignPanel card={card} edit={edit} />}
+            {panel === 'design' && (
+              <DesignPanel card={card} edit={edit} usesSystemType={composition.usesSystemType} />
+            )}
             {panel === 'print' && (
               <PrintPanel
                 composition={composition}

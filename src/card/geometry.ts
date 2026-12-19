@@ -99,6 +99,44 @@ export function bounds(shapes: Shape[]) {
 }
 export type Bounds = ReturnType<typeof bounds>
 
+/** A shape can surround a box without crossing its edges, or leave it
+ * completely inside a cutout. Use even-odd coverage for that case. */
+export function touchesBox(shape: Shape, { x, y, w, h }: Bounds) {
+  const right = x + w,
+    bottom = y + h
+  let inside = false
+  for (const ring of shape) {
+    let a = ring[ring.length - 1]
+    for (const b of ring) {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1]
+      if (a[1] > y !== b[1] > y && a[0] + (dx * (y - a[1])) / dy > x) inside = !inside
+      if (
+        Math.max(a[0], b[0]) >= x &&
+        Math.min(a[0], b[0]) <= right &&
+        Math.max(a[1], b[1]) >= y &&
+        Math.min(a[1], b[1]) <= bottom
+      ) {
+        if (!dx || !dy) return true
+        const y1 = a[1] + dy * clamp((x - a[0]) / dx, 0, 1)
+        const y2 = a[1] + dy * clamp((right - a[0]) / dx, 0, 1)
+        if (Math.max(y1, y2) >= y && Math.min(y1, y2) <= bottom) return true
+      }
+      a = b
+    }
+  }
+  return inside
+}
+
+export function signedArea(ring: Ring) {
+  return (
+    ring.reduce((sum, [x, y], i) => {
+      const next = ring[(i + 1) % ring.length]
+      return sum + x * next[1] - next[0] * y
+    }, 0) / 2
+  )
+}
+
 export function luminance(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255

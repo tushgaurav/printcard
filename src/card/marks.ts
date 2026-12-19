@@ -13,6 +13,13 @@ import {
 } from './geometry'
 import { lettering } from './type'
 
+const graphemes =
+  typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+const firstLetter = (value: string) =>
+  graphemes?.segment(value).containing(0)?.segment ?? Array.from(value)[0] ?? ''
+
 function fit(shapes: Shape[], x: number, y: number, size: number) {
   const b = bounds(shapes)
   const scale = size / Math.max(b.w, b.h)
@@ -36,7 +43,7 @@ export function mark(
     case 'initials': {
       const words = name.trim().split(/\s+/)
       const initials = (
-        (words[0]?.[0] || '') + (words.length > 1 ? words.at(-1)?.[0] || '' : '')
+        firstLetter(words[0]) + (words.length > 1 ? firstLetter(words.at(-1)!) : '')
       ).toUpperCase()
       const letters = lettering(initials, 0, 0, {
         face: font,

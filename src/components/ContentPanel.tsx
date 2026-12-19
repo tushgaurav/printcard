@@ -330,7 +330,12 @@ export function LogoEditor({ card, edit }: PanelProps) {
   )
 }
 
-export function ContentPanel({ card, edit, qrModule }: PanelProps & { qrModule: number }) {
+export function ContentPanel({
+  card,
+  edit,
+  qrModule,
+  usesSystemType,
+}: PanelProps & { qrModule: number; usesSystemType: boolean }) {
   const qr = qrDimensions(card)
   const { contacts } = card
   const [companyField, setCompanyField] = useState(!!card.company)
@@ -374,6 +379,7 @@ export function ContentPanel({ card, edit, qrModule }: PanelProps & { qrModule: 
         <label className="field">
           <span>Full name</span>
           <input
+            dir="auto"
             value={card.name}
             maxLength={72}
             placeholder="Your name"
@@ -384,6 +390,7 @@ export function ContentPanel({ card, edit, qrModule }: PanelProps & { qrModule: 
         <label className="field">
           <span>Job title</span>
           <input
+            dir="auto"
             value={card.role}
             maxLength={80}
             placeholder="Your role"
@@ -407,12 +414,19 @@ export function ContentPanel({ card, edit, qrModule }: PanelProps & { qrModule: 
             </div>
             <input
               id="company"
+              dir="auto"
               value={card.company}
               maxLength={80}
               placeholder="Company name"
               onChange={(e) => edit({ company: e.target.value }, 'company')}
             />
           </div>
+        )}
+        {usesSystemType && (
+          <p className="hint">
+            Some lines use a font from this device. Export a print file to preserve those letter
+            shapes on other devices.
+          </p>
         )}
       </section>
       <section className="section contact-section">
@@ -430,6 +444,7 @@ export function ContentPanel({ card, edit, qrModule }: PanelProps & { qrModule: 
                   <Icon size={16} />
                   <input
                     aria-label={label}
+                    dir="auto"
                     id={'contact-' + i}
                     value={value}
                     maxLength={100}

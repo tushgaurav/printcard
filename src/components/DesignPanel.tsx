@@ -198,7 +198,11 @@ function ColorField({
   )
 }
 
-export function DesignPanel({ card, edit }: PanelProps) {
+export function DesignPanel({
+  card,
+  edit,
+  usesSystemType,
+}: PanelProps & { usesSystemType: boolean }) {
   const template = getTemplate(card.template)
   const multi = card.mode === 'multi'
   return (
@@ -271,6 +275,12 @@ export function DesignPanel({ card, edit }: PanelProps) {
       </section>
       <section className="section">
         <h2>Typography</h2>
+        {usesSystemType && (
+          <p className="hint">
+            Lines with characters outside these fonts use this device’s fonts. You can still change
+            their size and layout.
+          </p>
+        )}
         <div className="field">
           <span>Name font</span>
           <Panel

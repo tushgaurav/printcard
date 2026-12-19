@@ -70,7 +70,8 @@ export function nameBlock(
   return {
     shapes: [...transform(top.shapes, 0, dy), ...bottom.shapes],
     size,
-    missing: single.missing,
+    missing: new Set([...top.missing, ...bottom.missing]),
+    system: top.system || bottom.system,
     lines: 2,
   }
 }

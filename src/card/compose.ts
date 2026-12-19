@@ -24,6 +24,7 @@ export type Composition = {
   nameLines: number
   nameSize: number
   module: number
+  usesSystemType: boolean
 }
 
 type Placement = {
@@ -159,6 +160,7 @@ export function compose(card: Card): Composition {
   const layout = layoutFor(card)
   const missing = new Set<string>()
   const inkBounds = new Map<Group, Bounds[]>()
+  let usesSystemType = false
   let minType = Infinity,
     module = 0
 
@@ -184,6 +186,7 @@ export function compose(card: Card): Composition {
   }
   const text = (value: string, x: number, y: number, style: TextStyle) => {
     const letters = lettering(value, x, y, style)
+    if (letters.system) usesSystemType = true
     if (letters.shapes.length) minType = Math.min(minType, letters.size)
     letters.missing.forEach((c) => missing.add(c))
     return letters.shapes
@@ -289,6 +292,7 @@ export function compose(card: Card): Composition {
     s,
   )
   name.missing.forEach((c) => missing.add(c))
+  if (name.system) usesSystemType = true
   const identity: ColumnItem[] = [{ id: 'name', shapes: name.shapes, size: name.size }]
   const roleY = (layout.roleY + shiftY) * sy
   const addLabel = (id: 'role' | 'company', y: number, size: number) => {
@@ -302,6 +306,7 @@ export function compose(card: Card): Composition {
       align,
     })
     row.missing.forEach((c) => missing.add(c))
+    if (row.system) usesSystemType = true
     identity.push({ id, shapes: row.shapes, size: row.size })
   }
   addLabel('role', roleY, 3.8)
@@ -424,5 +429,5 @@ export function compose(card: Card): Composition {
       break
     }
   }
-  return { model, groups, issues, minType, module, nameLines: name.lines, nameSize }
+  return { model, groups, issues, minType, module, nameLines: name.lines, nameSize, usesSystemType }
 }

@@ -215,3 +215,30 @@ test('Fine detail check highlights a configurable line width without changing th
   await click(page, 'Close dialog')
   await expect(button(page, 'Undo')).toBeDisabled()
 })
+
+test('System lettering becomes printable geometry where available and unavailable characters stay guarded', async ({
+  page,
+}) => {
+  const name = page.getByRole('textbox', { name: 'Full name' })
+  for (const text of ['山田 太郎', 'आदित्य शर्मा', 'مها الرحمن']) {
+    await name.fill(text)
+    await expect(name).toHaveValue(text)
+    const available = await page.getByText(/Some lines use a font/).isVisible()
+    if (!available) await expect(page.getByText(/unsupported characters/)).toBeVisible()
+    await click(page, 'Export')
+    if (available) {
+      const doc = read3mf(await download(page, '3mf'))
+      const mesh = doc.objects.find((o) => o.name === 'Text')?.mesh
+      expect(mesh).toBeDefined()
+      const report = analyzeMesh(mesh!)
+      expect([report.badEdges, report.degenerate]).toEqual([0, 0])
+    } else {
+      await expect(button(page, 'Download 3MF')).toBeDisabled()
+      await click(page, 'Close dialog')
+    }
+  }
+  await name.fill('Alex 😄')
+  await expect(page.getByText(/unsupported characters/)).toBeVisible()
+  await click(page, 'Export')
+  await expect(button(page, 'Download 3MF')).toBeDisabled()
+})

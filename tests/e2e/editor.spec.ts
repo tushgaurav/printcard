@@ -78,7 +78,7 @@ test('One undo reverses a typing burst and also works inside the palette', async
 test('Core editor sections and export dialog pass the automated accessibility audit', async ({
   page,
 }) => {
-  for (const name of ['Content', 'Design', 'Print', 'Flat view', 'Export']) {
+  for (const name of ['Content', 'Design', 'Print', 'Flat view', 'Export', 'Check fine details']) {
     await btn(page, name).click()
     await page.evaluate(() =>
       Promise.all(

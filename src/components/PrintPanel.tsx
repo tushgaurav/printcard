@@ -4,6 +4,7 @@ import { cardSizes, totalThickness, maxRelief } from '../card/templates'
 import type { Composition } from '../card/compose'
 import { NumberInput, Segmented, Select, Slider } from './Controls'
 import { PrintMode } from './DesignPanel'
+import { DetailCheck } from './DetailCheck'
 import type { PanelProps } from './ContentPanel'
 import type { Finish } from '../print/model'
 import { canSwap } from '../print/materials'
@@ -163,6 +164,7 @@ export function PrintPanel({
           Print flat with the artwork facing up. Inspect small details in your slicer before
           starting the print.
         </p>
+        <DetailCheck model={composition.model} />
         <button className="text-button" onClick={onGuide}>
           <BookOpen size={16} />
           Print guide

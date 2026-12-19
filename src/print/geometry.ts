@@ -1,7 +1,7 @@
 import type { CrossSection, Manifold, Vec2 } from 'manifold-3d'
 import type { Ink, PrintModel, Shape } from './model'
 import { Arena, loadManifold, type Wasm } from './manifold'
-import { INKS, normalizeColor, PrintExportError } from './validate'
+import { INKS, normalizeColor, PrintExportError, validateModel } from './validate'
 import { filamentPlan, ROLE_NAMES, ROLES, type Filament, type Role } from './materials'
 
 /**
@@ -69,6 +69,52 @@ export async function buildGeometry(model: PrintModel, grouping: Grouping): Prom
   }
 }
 
+/** Estimate where a line of constant width can't fit on the top layer.
+ * This tests the same clipped, cleaned regions used to build the solids.
+ * Each returned shape is independently filled, in card coordinates (y down).
+ * It deliberately leaves actual toolpath generation to the slicer. */
+export async function checkDetails(model: PrintModel, lineWidth: number): Promise<Shape[]> {
+  validateModel(model, '3mf')
+  if (!Number.isFinite(lineWidth) || lineWidth < 0.05 || lineWidth > 2)
+    throw new PrintExportError('Choose a line width from 0.05 to 2 mm.')
+  const wasm = await loadManifold()
+  const arena = new Arena()
+  try {
+    const regions = new Builder(wasm, arena, model).topLayer()
+    const highlights: Shape[] = []
+    // Allow a few microns for numeric noise and the edge cleanup pass.
+    const r = lineWidth * 0.5 - 0.002
+    // Work per island so a broad neighbour cannot conceal a loose dot.
+    const islands = (region: CrossSection) => region.decompose().map((part) => arena.keep(part))
+    const mark = (region: CrossSection) => {
+      highlights.push(
+        region.toPolygons().map((ring) => ring.map(([x, y]) => [x, model.height - y])),
+      )
+    }
+    for (const region of regions.flatMap(islands)) {
+      // Inset for possible line centres, then grow to cover printable ink.
+      // A small extra reach leaves ordinary square corners unmarked, even
+      // though a perfectly round bead can't quite reach their tips.
+      const centres = arena.keep(region.offset(-r, 'Round', MITER_LIMIT, 24))
+      if (centres.isEmpty()) {
+        mark(region)
+        continue
+      }
+      const cover = arena.keep(centres.offset(r * 1.43, 'Round', MITER_LIMIT, 24))
+      const lost = arena.keep(region.subtract(cover))
+      for (const part of islands(lost)) {
+        // Ignore a tiny clipped tip on an otherwise printable shape. Keep
+        // long hairlines and isolated marks regardless of their area.
+        const { min, max } = part.bounds()
+        if (Math.hypot(max[0] - min[0], max[1] - min[1]) >= lineWidth * 0.75) mark(part)
+      }
+    }
+    return highlights
+  } finally {
+    arena.dispose()
+  }
+}
+
 class Builder {
   private readonly CS: Wasm['CrossSection']
   private readonly t: number
@@ -95,11 +141,32 @@ class Builder {
     this.edge = this.keep(this.bounds.subtract(this.card))
   }
 
+  private inkRegions() {
+    return Object.fromEntries(
+      INKS.map((ink) => [ink, this.artRegion(this.model.art?.[ink] ?? [])]),
+    ) as Record<Ink, Region>
+  }
+
+  /** At the top of an engraving only the material between cuts prints.
+   * Inlays include both the base and the colored inserts. A shared spool
+   * can span adjacent patches of the same color. */
+  topLayer(): CrossSection[] {
+    const inks = this.inkRegions()
+    const top = this.model.finish === 'raised' ? this.t + this.r : this.t
+    const surface = (layers: Layer[]) =>
+      layers.filter((layer) => Math.abs(top - layer.z1) < Z_EPS).map((layer) => layer.region)
+    if (this.model.mode === 'single') return surface(this.monoLayers(inks))
+    const byRole = this.multiLayers(inks)
+    return filamentPlan(this.model).flatMap(({ roles }) => {
+      const regions = surface(roles.flatMap((role) => byRole[role]))
+      const section = regions.length > 1 ? this.merge(regions) : regions[0]
+      return section ? [section] : []
+    })
+  }
+
   build(grouping: Grouping): PrintGeometry {
     const model = this.model
-    const inks = Object.fromEntries(
-      INKS.map((ink) => [ink, this.artRegion(model.art?.[ink] ?? [])]),
-    ) as Record<Ink, Region>
+    const inks = this.inkRegions()
 
     if (grouping === 'merged' || model.mode === 'single') {
       const color = normalizeColor(model.colors.base, 'base')

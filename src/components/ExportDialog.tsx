@@ -20,6 +20,7 @@ import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
 import { luminance } from '../card/geometry'
 import { initialView, previewPNG } from '../viewer/preview'
 import { ColorDots } from './DesignPanel'
+import { DetailCheck } from './DetailCheck'
 import { Modal, Segmented } from './Controls'
 
 type Format = PrintFormat | 'png' | 'svg'
@@ -198,6 +199,12 @@ export function ExportDialog({
               {i.message}
             </p>
           ))}
+        {print && !blocked && (
+          <DetailCheck
+            model={format === 'stl' && multi ? { ...model, mode: 'single' } : model}
+            disabled={busy}
+          />
+        )}
         {error && (
           <p role="alert" className="error-text">
             {error}

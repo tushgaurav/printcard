@@ -1,0 +1,14 @@
+{
+  "name": "cardform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "tsx --test tests/*.test.ts",
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  }
+}

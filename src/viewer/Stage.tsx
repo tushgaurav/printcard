@@ -346,7 +346,11 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
           >
             <Minus size={16} />
           </IconButton>
-          <button className="zoom-level" aria-label="Reset zoom" onClick={() => zoomTo(1)}>
+          <button
+            className="zoom-level"
+            aria-label={Math.round(view.zoom * 100) + '%, reset zoom'}
+            onClick={() => zoomTo(1)}
+          >
             {Math.round(view.zoom * 100)}%
           </button>
           <IconButton

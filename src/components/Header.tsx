@@ -48,10 +48,10 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
   return (
     <>
       <header className="app-header">
-        <div className="branding">
+        <h1 className="branding" aria-label="Cardform business card maker">
           <img width={32} height={32} src="/cardform.svg" alt="" />
           <span>Cardform</span>
-        </div>
+        </h1>
         <i className="divider" />
         <div className="project">
           <Menu.Root>

@@ -482,7 +482,7 @@ strong {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #74787f;
+  color: #666a71;
   line-height: 18px;
   pointer-events: none;
 }
@@ -692,7 +692,7 @@ strong {
   height: 58px;
   font-size: 13.5px;
   font-weight: 535;
-  color: #71747b;
+  color: #686b72;
   gap: 7px;
   position: relative;
   letter-spacing: -0.015em;

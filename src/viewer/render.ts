@@ -1,6 +1,6 @@
 import { clamp, roundedRect } from '../card/geometry'
 import { inks, type Palette } from '../card/templates'
-import type { PrintModel, Shape } from '../print/model'
+import type { Point, PrintModel, Ring, Shape } from '../print/model'
 import { cameraProjection, straight, type Camera } from './projection'
 
 type Context = CanvasRenderingContext2D
@@ -13,16 +13,21 @@ export function makeCanvas(w: number, h: number) {
   return canvas
 }
 
+function projectedArt(p: CameraProjection, art: PrintModel['art'], z: number) {
+  const project = (shape: Shape) => p.path(shape, z)
+  return { accent: art.accent.map(project), text: art.text.map(project) }
+}
+
 function paintArt(
   ctx: Context,
-  projection: CameraProjection,
-  art: PrintModel['art'],
+  paths: ReturnType<typeof projectedArt>,
   colors: Palette,
-  z: number,
+  gain = 1,
+  light = 0,
 ) {
   for (const id of ['accent', 'text'] as const) {
-    ctx.fillStyle = colors[id]
-    for (const shape of art[id]) ctx.fill(projection.path(shape, z), 'evenodd')
+    ctx.fillStyle = gain === 1 && !light ? colors[id] : tinted(colors[id], gain, light)
+    for (const path of paths[id]) ctx.fill(path, 'evenodd')
   }
 }
 
@@ -47,7 +52,7 @@ export function renderFlat(
   ctx.clip()
   ctx.fillStyle = colors.base
   ctx.fillRect(0, 0, surface.width, surface.height)
-  paintArt(ctx, p, art, colors, 0)
+  paintArt(ctx, projectedArt(p, art, 0), colors)
   ctx.restore()
 }
 
@@ -140,6 +145,31 @@ function tinted(hex: string, gain: number, light = 0) {
   )
 }
 
+// A rounded plate is convex. Project both perimeters and join their outer
+// edges so the side is continuous even when the face is exactly edge-on.
+function silhouette(p: CameraProjection, perimeter: Ring, thickness: number) {
+  const points = perimeter.flatMap(([x, y]) => [p.point(x, y, 0), p.point(x, y, -thickness)])
+  points.sort(([ax, ay], [bx, by]) => ax - bx || ay - by)
+  const turn = (a: Point, b: Point, c: Point) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  function chain(points: Point[]) {
+    const edge: Point[] = []
+    for (const point of points) {
+      while (edge.length >= 2 && turn(edge[edge.length - 2], edge[edge.length - 1], point) <= 0)
+        edge.pop()
+      edge.push(point)
+    }
+    edge.pop()
+    return edge
+  }
+  const path = new Path2D()
+  const hull = [...chain(points), ...chain(points.reverse())]
+  path.moveTo(...hull[0])
+  for (let i = 1; i < hull.length; i++) path.lineTo(...hull[i])
+  path.closePath()
+  return path
+}
+
 function plate(
   ctx: Context,
   model: PrintModel,
@@ -154,11 +184,9 @@ function plate(
     thickness,
     colors: { base },
   } = model
-  const near = p.nz < 0 ? -1 : 1
   const { scale, cx, cy } = s
-  const back = p.path(card, -near * thickness)
-  shadow(ctx, back, scale, quality, p.nz)
-  const steps = Math.max(2, Math.ceil(thickness * scale * 1.5))
+  const outline = silhouette(p, card[0], thickness)
+  shadow(ctx, outline, scale, quality, p.nz)
   const gl = ctx.createLinearGradient(
     cx - width * 0.48 * scale,
     cy - height * scale * 0.25,
@@ -169,19 +197,17 @@ function plate(
   gl.addColorStop(0.12, tinted(base, 0.48))
   gl.addColorStop(0.8, tinted(base, 0.51))
   gl.addColorStop(1, tinted(base, 0.78))
-  for (let i = 0; i <= steps; i++) {
-    const z = (i / steps - 1) * near * thickness
-    ctx.fillStyle = gl
-    const layer = p.path(card, z)
-    ctx.fill(layer)
-    if (quality && i > 0 && i < steps) {
-      ctx.fillStyle = 'rgba(0,0,0,' + (Math.sin((z * TAU) / 0.2) + 1) * 0.065 + ')'
-      ctx.fill(layer)
-    }
+  ctx.fillStyle = gl
+  ctx.fill(outline)
+  if (quality && Math.abs(p.nz) < 0.999) {
+    ctx.save()
+    ctx.clip(outline)
+    ctx.strokeStyle = 'rgba(0,0,0,.105)'
+    ctx.lineWidth = scale * 0.055
+    for (let z = -0.2; z > -thickness; z -= 0.2) ctx.stroke(p.path(card, z))
+    ctx.restore()
   }
 }
-
-const TAU = Math.PI * 2
 
 function castRelief(
   ctx: Context,
@@ -189,6 +215,8 @@ function castRelief(
   p: CameraProjection,
   s: Surface,
   model: PrintModel,
+  paths: ReturnType<typeof projectedArt>,
+  palette: Palette,
   quality: boolean,
 ) {
   const { scale } = s
@@ -204,33 +232,31 @@ function castRelief(
     ctx.shadowColor = 'rgba(0,0,0,' + (mono ? 0.84 : 0.7) + ')'
     ctx.drawImage(ink, 0, 0)
     ctx.restore()
-    ctx.save()
-    // Draw the shaded reveal between the base and the raised faces.
-    ctx.filter = 'brightness(49%)'
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) * 0.76))
     for (let j = n; j > 0; j--) ctx.drawImage(ink, (j / n) * dx, (j / n) * dy)
-    ctx.restore()
-    ctx.save()
-    ctx.filter = 'brightness(1.35)'
-    ctx.globalAlpha = mono ? 0.85 : 0.72
-    ctx.drawImage(ink, -0.038 * scale, -0.061 * scale)
-    ctx.restore()
+    if (quality || mono) {
+      ctx.save()
+      ctx.globalAlpha = mono ? 0.85 : 0.72
+      ctx.translate((mono ? -0.07 : -0.038) * scale, (mono ? -0.095 : -0.061) * scale)
+      paintArt(ctx, paths, palette, 1.35, mono ? 82 : 0)
+      ctx.restore()
+    }
     if (mono) {
       ctx.save()
-      ctx.shadowBlur = height * 0.19
-      ctx.shadowColor = 'rgba(255,255,255,.48)'
+      ctx.shadowBlur = height * 0.22
+      ctx.shadowColor = 'rgba(255,255,255,.32)'
       ctx.shadowOffsetX = -scale * 0.035
       ctx.shadowOffsetY = -scale * 0.051
       ctx.drawImage(ink, 0, 0)
       ctx.restore()
     }
+    paintArt(ctx, paths, palette, 1, mono ? 7 : 0)
   } else if (model.finish === 'engraved') {
     ctx.save()
     ctx.shadowColor = 'rgba(255,255,255,.67)'
-    ctx.shadowOffsetY = height * 0.17
-    ctx.shadowOffsetX = height * 0.12
-    ctx.shadowBlur = height * 0.2
-    ctx.filter = 'brightness(.43)'
+    ctx.shadowOffsetY = Math.max(height * 0.21, scale * 0.08)
+    ctx.shadowOffsetX = Math.max(height * 0.16, scale * 0.06)
+    ctx.shadowBlur = height * 0.19
     ctx.drawImage(ink, 0, 0)
     ctx.restore()
     // Only light the floor visible through the mouth of each recess.
@@ -238,19 +264,17 @@ function castRelief(
     floor.save()
     floor.globalCompositeOperation = 'destination-in'
     floor.drawImage(ink, height * 0.35 - dx * 0.35, height * 0.33 - dy * 0.35)
+    floor.globalCompositeOperation = 'source-in'
+    floor.fillStyle = tinted(palette.base, 0.68)
+    floor.fillRect(0, 0, s.width, s.height)
     floor.restore()
-    ctx.save()
-    ctx.filter = 'brightness(.76)'
     ctx.drawImage(ink, 0, 0)
-    ctx.restore()
-    return
   }
-  ctx.drawImage(ink, 0, 0)
 }
 
 /**
  * A software perspective renderer. The same polygon loops as the slicer define
- * the top faces. We sample the short Z spans of the perimeter in screen space.
+ * the top faces. The projected perimeter gives the side walls their thickness.
  * Rendering on demand keeps a static editor idle, including on non-WebGL devices.
  */
 export function renderCard(
@@ -270,7 +294,7 @@ export function renderCard(
   const backZ = back ? -model.thickness : 0
   const face = p.path(card, backZ)
   plate(ctx, model, card, p, s, quality)
-  if (Math.abs(p.nz) < 0.006) return
+  if (Math.abs(p.nz) < 0.0001) return
   ctx.save()
   ctx.clip(face)
   ctx.fillStyle = palette.base
@@ -281,11 +305,16 @@ export function renderCard(
     const layer = ink.getContext('2d')!
     layer.clearRect(0, 0, ink.width, ink.height)
     const top = model.finish === 'raised' ? model.relief : 0
-    layer.save()
-    layer.clip(p.path(card, top))
-    paintArt(layer, p, art, palette, top)
-    layer.restore()
-    castRelief(ctx, ink, p, s, model, quality)
+    const paths = projectedArt(p, art, top)
+    if (model.finish === 'inlay') paintArt(ctx, paths, palette)
+    else {
+      // Shade the actual paths. Canvas filter support varies across engines.
+      ctx.save()
+      ctx.clip(p.path(card, top))
+      paintArt(layer, paths, palette, model.finish === 'raised' ? 0.49 : 0.28)
+      castRelief(ctx, ink, p, s, model, paths, palette, quality)
+      ctx.restore()
+    }
   }
   // Broad studio light and edge glint remain fixed in world space while the card rotates.
   const { cx, cy, scale } = s

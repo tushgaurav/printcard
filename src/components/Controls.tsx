@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import * as Popover from '@radix-ui/react-popover'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import {
   useId,
   useState,
@@ -286,8 +286,4 @@ export function Slider(props: NumericProps) {
       />
     </div>
   )
-}
-
-export function ChoiceCheck({ checked }: { checked: boolean }) {
-  return <span className="choice-check">{checked && <Check size={15} />}</span>
 }

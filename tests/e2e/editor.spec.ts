@@ -120,3 +120,71 @@ test('Template rail takes one Tab and gallery selections retain content', async 
   await btn(page, 'Undo').click()
   await expect(btn(page, 'Editorial')).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('Reopening the same project file reuses it and invalid files leave the editor intact', async ({
+  page,
+}) => {
+  await input(page, 'Full name').fill('Jamie Ortiz')
+  const pending = page.waitForEvent('download')
+  await projectMenu(page, 'Save project file')
+  const file = await pending
+  expect(file.suggestedFilename()).toBe('jamie-ortiz.cardform.json')
+  const upload = page.locator('input[accept*="json"]')
+  await projectMenu(page, 'Duplicate card')
+  await input(page, 'Full name').fill('A different card')
+  await upload.setInputFiles(await file.path())
+  await expect(input(page, 'Full name')).toHaveValue('Jamie Ortiz')
+  await upload.setInputFiles(await file.path())
+  await expect(page.getByRole('status')).toContainText('existing card')
+  await projectMenu(page, 'My cards')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.open-project')).toHaveCount(2)
+  await dialog.getByRole('button', { name: 'Delete Untitled card copy', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog.locator('.open-project')).toHaveCount(1)
+  await btn(page, 'Close dialog').click()
+  await upload.setInputFiles({
+    name: 'broken.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"not":"a card"}'),
+  })
+  await expect(page.getByRole('status')).toContainText('not a supported Cardform project')
+  await expect(input(page, 'Full name')).toHaveValue('Jamie Ortiz')
+})
+
+test('Two tabs editing the same card keep both sets of changes', async ({ page, context }) => {
+  const second = await context.newPage()
+  await second.goto('/')
+  await expect(input(second, 'Full name')).toHaveValue('Alex Morgan')
+  await input(page, 'Full name').fill('In the first tab')
+  await input(second, 'Full name').fill('In the second tab')
+  await expect(second.getByRole('status')).toContainText('Another tab')
+  await projectMenu(second, 'My cards')
+  await expect(second.getByText('In the first tab')).toBeVisible()
+  await expect(second.getByText('In the second tab')).toBeVisible()
+  await second.close()
+})
+
+test('Storage failures leave projects accessible in the tab and downloadable', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('Storage blocked')
+      },
+    })
+  })
+  await page.reload()
+  const warning = btn(page, /^Unsaved changes/)
+  await expect(warning).toBeVisible()
+  await input(page, 'Full name').fill('Offline studio')
+  await projectMenu(page, 'New card')
+  await expect(input(page, 'Project name')).toHaveValue('Untitled card 2')
+  await page.keyboard.press('Enter')
+  await projectMenu(page, 'My cards')
+  await expect(page.getByText('This tab only', { exact: true })).toHaveCount(2)
+  await btn(page, /^Untitled card Offline studio/).click()
+  await expect(input(page, 'Full name')).toHaveValue('Offline studio')
+  const pending = page.waitForEvent('download')
+  await warning.click()
+  expect((await pending).suggestedFilename()).toBe('offline-studio.cardform.json')
+})

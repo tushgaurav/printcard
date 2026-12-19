@@ -21,14 +21,14 @@ type Tab = (typeof tabs)[number]['id']
 type Dialog = 'guide' | 'export' | 'gallery'
 
 export default function App() {
-  const editor = useEditor()
+  const [message, setMessage] = useState('')
+  const editor = useEditor(setMessage)
   const { card, edit } = editor
   const composition = useMemo(() => compose(card), [card])
   const [panel, setPanel] = useState<Tab>('content')
   const [dialog, setDialog] = useState<Dialog>()
   const [expanded, setExpanded] = useState(false)
   const [flat, setFlat] = useState(false)
-  const [message, setMessage] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
   const close = () => setDialog(undefined)
   const choose = (template: Template) => edit(applyTemplate(card, template))
@@ -61,7 +61,7 @@ export default function App() {
           notify={setMessage}
         />
         <Stage
-          key={editor.id}
+          key={editor.session}
           card={card}
           composition={composition}
           edit={edit}
@@ -86,7 +86,7 @@ export default function App() {
               Templates
             </button>
           </div>
-          <div className="inspector-scroll" ref={scroll} key={editor.id}>
+          <div className="inspector-scroll" ref={scroll} key={editor.session}>
             {panel === 'content' && (
               <ContentPanel card={card} edit={edit} qrModule={composition.module} />
             )}

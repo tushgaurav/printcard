@@ -3,6 +3,7 @@ import { defaultCard, type Card } from '../card/templates'
 export type Edit = (patch: Partial<Card>, key?: string) => void
 export type History = {
   id: string
+  session: string
   present: Card
   previous: Card[]
   next: Card[]
@@ -13,15 +14,18 @@ export type HistoryAction =
   | { type: 'edit'; patch: Partial<Card>; key?: string; at: number }
   | { type: 'undo' | 'redo' | 'endEdit' }
   | { type: 'load'; id: string; card: Card }
+  | { type: 'fork'; id: string; title: string }
 
 export function startHistory(id: string, card: Card = defaultCard): History {
-  return { id, present: card, previous: [], next: [], edited: 0 }
+  return { id, session: id, present: card, previous: [], next: [], edited: 0 }
 }
 
 /** Each continuous typing or pointer gesture contributes one history entry. */
 export function reducer(state: History, action: HistoryAction): History {
   const { previous, next, present } = state
   switch (action.type) {
+    case 'fork':
+      return { ...state, id: action.id, present: { ...present, title: action.title } }
     case 'load':
       return startHistory(action.id, action.card)
     case 'endEdit':

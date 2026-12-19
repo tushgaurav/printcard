@@ -22,7 +22,7 @@ const shape = v.pipe(
 )
 const cardSchema = v.pipe(
   v.object({
-    title: string(80),
+    title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
     name: string(72),
     role: string(80),
     company: string(80),
@@ -116,23 +116,116 @@ export function download(blob: Blob, filename: string) {
 export const projectKey = 'cardform.project.v1.'
 export const activeKey = 'cardform.current'
 export type Project = { id: string; card: Card; modified: number }
+
+/** Keep edits recoverable during the session even if storage is unavailable
+ * or a large outline file filled the origin's quota. */
+const inMemory = new Map<string, Project>()
+export const temporary = (id: string) => inMemory.has(id)
+
 export function savedProjects(): Project[] {
-  const projects: Project[] = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (!key?.startsWith(projectKey)) continue
-    try {
-      const data = JSON.parse(localStorage.getItem(key) ?? 'null')
-      const card = decodeCard(data?.card)
-      if (card)
-        projects.push({
-          card,
-          id: key.slice(projectKey.length),
-          modified: Number(data.modified) || 0,
-        })
-    } catch {
-      /* A corrupt entry must not hide other work. */
+  const projects: Project[] = Array.from(inMemory.values())
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (!key?.startsWith(projectKey)) continue
+      const id = key.slice(projectKey.length)
+      if (!id || inMemory.has(id)) continue
+      try {
+        const data = JSON.parse(localStorage.getItem(key) ?? 'null')
+        const card = decodeCard(data?.card)
+        if (card)
+          projects.push({
+            card,
+            id,
+            modified:
+              Number.isFinite(data.modified) && Math.abs(data.modified) <= 8.64e15
+                ? data.modified
+                : 0,
+          })
+      } catch {
+        // Ignore a corrupt entry, keeping the others available.
+      }
     }
+  } catch {
+    // Storage can be disabled in a private or embedded browser.
   }
   return projects.sort((a, b) => b.modified - a.modified)
+}
+
+export function currentProject() {
+  const projects = savedProjects()
+  try {
+    const id = localStorage.getItem(activeKey)
+    return projects.find((p) => p.id === id) ?? projects[0]
+  } catch {
+    return projects[0]
+  }
+}
+
+export function removeProject(id: string) {
+  try {
+    localStorage.removeItem(projectKey + id)
+  } catch {
+    if (!inMemory.has(id))
+      throw new Error('This browser blocked deletion. Check its storage settings.')
+  }
+  inMemory.delete(id)
+}
+
+export type Revision = { id: string; data: string | null }
+/** Compare with the last observed revision to avoid overwriting an edit or
+ * deletion in another tab. An existing project keeps its original edit date
+ * when simply opened. */
+export function storeProject(id: string, card: Card, previous?: Revision): Revision | 'conflict' {
+  const item = { id, card, modified: Date.now() }
+  const key = projectKey + id
+  let data = previous?.id === id ? previous.data : null
+  try {
+    data = localStorage.getItem(key)
+    if (previous?.id === id && data !== previous.data) return 'conflict'
+    if (data === null || previous?.id === id || inMemory.has(id)) {
+      const value = JSON.stringify({ card, modified: item.modified })
+      localStorage.setItem(key, value)
+      data = value
+      inMemory.delete(id)
+    }
+  } catch {
+    inMemory.set(id, item)
+  }
+  try {
+    localStorage.setItem(activeKey, id)
+  } catch {
+    // Updating the last-opened pointer can fail independently of saving the card.
+  }
+  return { id, data }
+}
+
+export function availableTitle(desired: string, projects = savedProjects()) {
+  const used = new Set(projects.map((p) => p.card.title.toLowerCase()))
+  let title = desired.slice(0, 80)
+  for (let i = 2; used.has(title.toLowerCase()); i++) {
+    const suffix = ' ' + i
+    title = desired.slice(0, 80 - suffix.length).trimEnd() + suffix
+  }
+  return title
+}
+
+export function copyTitle(card: Card) {
+  const stem = card.title
+    .replace(/ copy(?: \d+)?$/, '')
+    .slice(0, 75)
+    .trimEnd()
+  return availableTitle(stem + ' copy')
+}
+
+/** Both sides have been decoded through cardSchema so property order and
+ * defaults are canonical. Offset keys can be entered in any order. */
+export function matchProject(card: Card) {
+  const signature = (value: Card) =>
+    JSON.stringify({
+      ...decodeCard(value),
+      offsets: Object.entries(value.offsets).sort(([a], [b]) => a.localeCompare(b)),
+    })
+  const wanted = signature(card)
+  return savedProjects().find((p) => signature(p.card) === wanted)
 }

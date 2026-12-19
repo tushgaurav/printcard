@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import {
   BookOpen,
+  CloudOff,
   Check,
   ChevronDown,
   Copy,
@@ -22,7 +23,11 @@ import {
   download,
   encodeProject,
   fileBase,
-  projectKey,
+  availableTitle,
+  copyTitle,
+  matchProject,
+  removeProject,
+  temporary,
   savedProjects,
 } from '../editor/projects'
 import { Modal, IconButton, Tip } from './Controls'
@@ -74,9 +79,7 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
                   <Pencil size={15} />
                   Rename
                 </Menu.Item>
-                <Menu.Item
-                  onSelect={() => load({ ...card, title: (card.title + ' copy').slice(0, 80) })}
-                >
+                <Menu.Item onSelect={() => load({ ...card, title: copyTitle(card) })}>
                   <Copy size={15} />
                   Duplicate card
                 </Menu.Item>
@@ -102,9 +105,19 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
             </Menu.Portal>
           </Menu.Root>
           {!saved && (
-            <button className="save-warning" onClick={() => saveProject(card)}>
-              Unsaved · Save file
-            </button>
+            <Tip
+              label="Browser storage unavailable. Save a project file to keep your changes."
+              side="bottom"
+            >
+              <button
+                className="save-warning"
+                aria-label="Unsaved changes. Save project file"
+                onClick={() => saveProject(card)}
+              >
+                <CloudOff size={16} />
+                <span>Unsaved · Save file</span>
+              </button>
+            </Tip>
           )}
           <input
             type="file"
@@ -117,9 +130,16 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
               if (!file) return
               try {
                 if (file.size > 1_000_000) throw new Error('Choose a Cardform project under 1 MB.')
-                const card = decodeProject(await file.text())
-                load(card)
-                notify('Opened ' + card.title)
+                const imported = decodeProject(await file.text())
+                const existing = matchProject(imported)
+                if (existing) {
+                  if (existing.id !== editor.id) load(existing.card, existing.id)
+                  notify('Opened existing card “' + existing.card.title + '”.')
+                } else {
+                  const title = availableTitle(imported.title)
+                  load({ ...imported, title })
+                  notify('Opened “' + title + '”.')
+                }
               } catch (error) {
                 notify(error instanceof Error ? error.message : 'Could not open this project.')
               }
@@ -164,7 +184,7 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
       )}
       {dialog === 'new' && (
         <NameDialog
-          initial="Untitled card"
+          initial={availableTitle(defaultCard.title)}
           creating
           onClose={close}
           onSave={(title) => {
@@ -229,18 +249,24 @@ function NameDialog({
 }
 
 function CardsDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const [projects, setProjects] = useState(() => {
-    try {
-      return savedProjects()
-    } catch {
-      return []
-    }
+  const [projects, setProjects] = useState(savedProjects)
+  const [error, setError] = useState('')
+  const dates = new Intl.DateTimeFormat(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   })
   const [deleting, setDeleting] = useState<string>()
   return (
     <Modal
       title="My cards"
-      description="Cards are saved in this browser. Save a project file to keep a copy elsewhere."
+      description={
+        projects.some((p) => temporary(p.id))
+          ? 'Cards marked “This tab only” are temporary. Save a project file before leaving.'
+          : 'Cards are saved in this browser. Save a project file to keep a copy elsewhere.'
+      }
       className="my-cards"
       onClose={onClose}
     >
@@ -249,6 +275,7 @@ function CardsDialog({ editor, onClose }: { editor: Editor; onClose: () => void 
           <div className="project-item" key={project.id}>
             <button
               className="open-project"
+              aria-current={editor.id === project.id ? 'true' : undefined}
               onClick={() => {
                 if (project.id !== editor.id) editor.load(project.card, project.id)
                 onClose()
@@ -258,11 +285,17 @@ function CardsDialog({ editor, onClose }: { editor: Editor; onClose: () => void 
               <span>
                 <strong className="truncate">{project.card.title}</strong>
                 <small>{project.card.name || 'No name'}</small>
+                <small>
+                  {temporary(project.id)
+                    ? 'This tab only'
+                    : project.modified
+                      ? dates.format(project.modified)
+                      : 'Saved locally'}
+                </small>
               </span>
             </button>
-            {editor.id === project.id ? (
-              <Check size={18} />
-            ) : deleting === project.id ? (
+            {editor.id === project.id && !deleting && <Check size={17} aria-label="Current card" />}
+            {deleting === project.id ? (
               <div className="inline-actions">
                 <button className="link" onClick={() => setDeleting(undefined)}>
                   Cancel
@@ -270,9 +303,20 @@ function CardsDialog({ editor, onClose }: { editor: Editor; onClose: () => void 
                 <button
                   className="link danger"
                   onClick={() => {
-                    localStorage.removeItem(projectKey + project.id)
-                    setProjects(savedProjects())
-                    setDeleting(undefined)
+                    try {
+                      removeProject(project.id)
+                      const remaining = savedProjects()
+                      if (project.id === editor.id) {
+                        const next = remaining[0]
+                        editor.load(next?.card, next?.id)
+                        onClose()
+                      }
+                      setProjects(remaining)
+                      setDeleting(undefined)
+                      setError('')
+                    } catch {
+                      setError('Could not delete the card. Check browser storage access.')
+                    }
                   }}
                 >
                   Delete
@@ -288,6 +332,11 @@ function CardsDialog({ editor, onClose }: { editor: Editor; onClose: () => void 
             )}
           </div>
         ))}
+        {error && (
+          <p role="alert" className="error-text">
+            {error}
+          </p>
+        )}
         {!projects.length && <p>No cards saved in this browser.</p>}
       </div>
     </Modal>

@@ -312,6 +312,8 @@ strong {
   background: var(--soft);
 }
 .save-warning {
+  flex: none;
+  min-height: 32px;
   font-size: 12px;
   color: #a23018;
 }
@@ -1486,6 +1488,9 @@ input[type='range']::-moz-range-thumb {
   min-width: 0;
   flex: 1;
 }
+.project-item .inline-actions {
+  flex: none;
+}
 .open-project canvas {
   width: 72px;
   height: auto;
@@ -2122,7 +2127,13 @@ input[type='range']::-moz-range-thumb {
   .print-guide-link {
     display: none;
   }
+  .project {
+    gap: 4px;
+  }
   .save-warning {
+    width: 28px;
+  }
+  .save-warning span {
     display: none;
   }
   .stage-top {
@@ -2287,6 +2298,15 @@ input[type='range']::-moz-range-thumb {
   }
 }
 @media (max-width: 365px) {
+  .project-item {
+    gap: 5px;
+  }
+  .project-item:has(.inline-actions) canvas {
+    display: none;
+  }
+  .open-project canvas {
+    width: 55px;
+  }
   .slot-map ol {
     gap: 5px;
   }

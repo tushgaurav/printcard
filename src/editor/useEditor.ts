@@ -1,23 +1,17 @@
-import { useCallback, useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { defaultCard, type Card } from '../card/templates'
 import { reducer, startHistory, type Edit } from './history'
-import { projectKey, activeKey, savedProjects } from './projects'
+import { copyTitle, currentProject, storeProject, temporary, type Revision } from './projects'
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ??
   Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
 function initial() {
-  try {
-    const projects = savedProjects()
-    const current =
-      projects.find((project) => project.id === localStorage.getItem(activeKey)) ?? projects[0]
-    if (current) return startHistory(current.id, current.card)
-  } catch {
-    /* Use in-memory editing when private storage is unavailable. */
-  }
-  return startHistory(newId())
+  const current = currentProject()
+  return current ? startHistory(current.id, current.card) : startHistory(newId())
 }
-export function useEditor() {
+export function useEditor(notify: (message: string) => void) {
+  const revision = useRef<Revision | undefined>(undefined)
   const [history, dispatch] = useReducer(reducer, undefined, initial)
   const [saved, setSaved] = useState(true)
   const { present: card, id } = history
@@ -33,14 +27,16 @@ export function useEditor() {
   )
 
   useEffect(() => {
-    try {
-      localStorage.setItem(projectKey + id, JSON.stringify({ modified: Date.now(), card }))
-      localStorage.setItem(activeKey, id)
-      setSaved(true)
-    } catch {
-      setSaved(false)
+    const result = storeProject(id, card, revision.current)
+    if (result === 'conflict') {
+      const title = copyTitle(card)
+      dispatch({ type: 'fork', id: newId(), title })
+      notify('Another tab changed this card. Your edits are now in “' + title + '”.')
+      return
     }
-  }, [id, card])
+    revision.current = result
+    setSaved(!temporary(id))
+  }, [id, card, notify])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (
@@ -70,6 +66,7 @@ export function useEditor() {
   return {
     card,
     id,
+    session: history.session,
     edit,
     undo,
     redo,

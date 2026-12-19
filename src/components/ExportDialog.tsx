@@ -16,6 +16,8 @@ import { makeSVG } from '../card/svg'
 import type { Composition } from '../card/compose'
 import { download, fileBase } from '../editor/projects'
 import type { PrintFormat } from '../print/model'
+import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
+import { luminance } from '../card/geometry'
 import { initialView, previewPNG } from '../viewer/preview'
 import { ColorDots } from './DesignPanel'
 import { Modal, Segmented } from './Controls'
@@ -41,6 +43,8 @@ export function ExportDialog({
 }) {
   const { model, issues } = composition
   const multi = card.mode === 'multi'
+  const slots = filamentPlan(model)
+  const swap = canSwap(model)
   const [format, setFormat] = useState<Format>(multi ? '3mf' : 'stl')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -55,18 +59,20 @@ export function ExportDialog({
     : ['png', 'svg']
   const descriptions: Record<Format, string> = {
     '3mf': multi
-      ? 'One model with named parts. Check the filament assignments in your slicer.'
+      ? 'One model with named parts. Confirm the filament slots in your slicer.'
       : 'One solid with dimensions and base color.',
     stl: multi
-      ? 'Merges all colors into one solid. The relief is preserved.'
+      ? swap
+        ? 'One solid. For two colors, change filament after the ' + card.thickness + ' mm base.'
+        : 'One solid with raised details. All colors merge.'
       : 'One solid for a single filament. Dimensions are in millimeters.',
     parts: 'An aligned part per color. Load the files together as one multipart object.',
     png: 'A 2000 × 1500 image of your card in the studio view.',
     svg: 'A flat vector drawing with outlined lettering and the design palette.',
   }
   const { ext, mime } = formats[format]
-  const filename = fileBase(card) + '.' + ext
-  const blocked = issues.some((i) => i.level === 'error')
+  const filename = fileBase(card) + (format === 'parts' ? '-parts' : '') + '.' + ext
+  const blocked = print && issues.some((i) => i.level === 'error')
   useEffect(
     () => () => {
       worker.current?.terminate()
@@ -110,7 +116,7 @@ export function ExportDialog({
     <Modal title="Export card" className="export-modal" onClose={onClose}>
       <div className="modal-body">
         <div className="export-summary">
-          <ColorDots colors={card.colors} mono={!multi} />
+          <ColorDots colors={slots.map((f) => f.color)} />
           <span>
             {model.width} × {model.height} × {totalThickness(model)} mm
           </span>
@@ -160,6 +166,30 @@ export function ExportDialog({
             )
           })}
         </div>
+        {multi && (format === '3mf' || format === 'parts') && (
+          <div className="slot-map">
+            <h3>Filament slots</h3>
+            <ol>
+              {slots.map((slot) => (
+                <li key={slot.index}>
+                  <span
+                    className="slot-number"
+                    style={{
+                      backgroundColor: slot.color,
+                      color: luminance(slot.color) > 0.17 ? '#101010' : 'white',
+                    }}
+                  >
+                    {slot.index}
+                  </span>
+                  <div>
+                    {filamentLabel(slot)}
+                    <small>{slot.color.toUpperCase()}</small>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
         {issues
           .filter((i) => print || i.level === 'error')
           .map((i) => (
@@ -240,8 +270,9 @@ export function PrintGuide({
             separate STLs and import them together.
           </p>
           <p>
-            For a manual color swap, give all raised artwork the same second color. Change filament
-            after the {card.thickness} mm base, before the first artwork layer.
+            For a manual color swap, link text and accent colors in Design, choose Raised and
+            download the merged STL. Change filament after the {card.thickness} mm base, before the
+            first artwork layer.
           </p>
         </section>
         <section>

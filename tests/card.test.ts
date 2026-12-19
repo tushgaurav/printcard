@@ -1,7 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { applyTemplate, defaultCard, templates, cardSizes, type Card } from '../src/card/templates'
+import {
+  applyTemplate,
+  defaultCard,
+  templates,
+  cardSizes,
+  totalThickness,
+  type Card,
+} from '../src/card/templates'
 import { lettering, loadFonts } from '../src/card/type'
 import { bounds } from '../src/card/geometry'
 import { compose } from '../src/card/compose'
@@ -177,4 +184,24 @@ test('All template columns allow a company, five contact rows and a long accente
       assert.ok(company.y + company.h < contacts.y, t.id)
     }
   }
+})
+
+test('Relief and color constraints keep the requested settings in the editable project', () => {
+  const draft = { ...defaultCard, linkColors: true, thickness: 0.6, relief: 0.8 }
+  const thin = compose(draft).model
+  assert.equal(thin.relief, 0.2)
+  assert.equal(thin.colors.accent, thin.colors.text)
+  assert.equal(totalThickness(thin), 0.8)
+  const restored = compose({ ...draft, linkColors: false, thickness: 2 }).model
+  assert.equal(restored.relief, 0.8)
+  assert.equal(restored.colors.accent, defaultCard.colors.accent)
+  const blank = compose({
+    ...defaultCard,
+    pattern: false,
+    name: '',
+    role: '',
+    contacts: [],
+    logoEnabled: false,
+  }).model
+  assert.equal(totalThickness(blank), defaultCard.thickness)
 })

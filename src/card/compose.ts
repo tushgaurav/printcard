@@ -1,6 +1,6 @@
 import type { Ink, PrintModel, Point, Shape } from '../print/model'
 import type { Card, Group } from './templates'
-import { getTemplate, groupLabels } from './templates'
+import { getTemplate, groupLabels, paletteFor, maxRelief } from './templates'
 import { bounds, fitOffset, contrast, transform, type Bounds } from './geometry'
 import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
@@ -108,7 +108,9 @@ function layoutFor(card: Card): Placement {
 
 /** Lay out once in physical units. The viewer, drag handles and downloads consume this same result. */
 export function compose(card: Card): Composition {
-  const { title, width, height, radius, thickness, relief, finish, mode, colors } = card
+  const { title, width, height, radius, thickness, finish, mode } = card
+  const colors = paletteFor(card)
+  const relief = Math.min(card.relief, maxRelief(thickness))
   const art: PrintModel['art'] = { text: [], accent: [] }
   const model: PrintModel = {
     title,
@@ -324,7 +326,16 @@ export function compose(card: Card): Composition {
       message:
         'Replace unsupported characters before printing: ' + [...missing].slice(0, 8).join(' '),
     })
-  if (mode === 'multi' && art.text.length && contrast(colors.base, colors.text) < 2.25)
+  const invisible = (['accent', 'text'] as const).filter(
+    (ink) => art[ink].length && colors[ink].toLowerCase() === colors.base.toLowerCase(),
+  )
+  if (finish === 'inlay' && invisible.length)
+    issues.push({
+      level: 'warning',
+      message:
+        'An inlay in the base color will be invisible. Choose a contrasting filament or use raised artwork.',
+    })
+  else if (mode === 'multi' && art.text.length && contrast(colors.base, colors.text) < 2.25)
     issues.push({
       level: 'warning',
       message: 'Text and base colors are close. Check legibility before printing.',

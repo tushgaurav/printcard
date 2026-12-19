@@ -1,6 +1,7 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { PrintFormat, PrintModel } from './model'
-import { buildGeometry, ROLE_NAMES, type Filament } from './geometry'
+import { buildGeometry } from './geometry'
+import { filamentLabel } from './materials'
 import { writeStl } from './stl'
 import { write3mf } from './threemf'
 import { validateModel } from './validate'
@@ -69,10 +70,6 @@ export async function exportPrint(model: PrintModel, format: PrintFormat): Promi
   }
   files['README.txt'] = strToU8(lines.join('\n') + '\n')
   return zipSync(files, { level: 6 })
-}
-
-function filamentLabel(filament: Filament): string {
-  return filament.roles.map((role) => ROLE_NAMES[role]).join(' + ')
 }
 
 function slugify(title: string): string {

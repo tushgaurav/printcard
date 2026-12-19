@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { BookOpen, ChevronRight, Info } from 'lucide-react'
-import { cardSizes, totalThickness } from '../card/templates'
+import { cardSizes, totalThickness, maxRelief } from '../card/templates'
 import type { Composition } from '../card/compose'
 import { NumberInput, Segmented, Select, Slider } from './Controls'
 import { PrintMode } from './DesignPanel'
 import type { PanelProps } from './ContentPanel'
 import type { Finish } from '../print/model'
+import { canSwap } from '../print/materials'
 
 const finishDetails: Record<Finish, string> = {
   raised:
-    'Artwork stands above the base. With two colors, you can change filament after the base prints.',
+    'Artwork stands above the base. Link text and accent colors in Design for a two-color print.',
   inlay: 'Artwork sits flush with the top surface. Each artwork layer uses multiple filaments.',
   engraved: 'Artwork is cut into the surface. The recessed details catch light and shadow.',
 }
@@ -23,7 +24,7 @@ export function PrintPanel({
   const [custom, setCustom] = useState(false)
   const preset = cardSizes.findIndex((s) => s.width === card.width && s.height === card.height)
   const single = card.mode === 'single'
-  const reliefMax = Math.min(1, +(card.thickness - 0.4).toFixed(2))
+  const reliefMax = maxRelief(card.thickness)
   const heightLabel =
     card.finish === 'raised'
       ? 'Artwork height'
@@ -49,7 +50,15 @@ export function PrintPanel({
             ]}
           />
         </div>
-        <p className="hint">{finishDetails[card.finish]}</p>
+        <p className="hint">
+          {canSwap(composition.model)
+            ? 'For a manual color change, switch filament after the ' +
+              card.thickness +
+              ' mm base and before the first artwork layer.'
+            : single && card.finish === 'raised'
+              ? 'Artwork stands above the card. The raised edges catch light and cast shadows.'
+              : finishDetails[card.finish]}
+        </p>
       </section>
       <section className="section">
         <h2>Dimensions</h2>
@@ -120,12 +129,7 @@ export function PrintPanel({
           max={4}
           step={0.1}
           value={card.thickness}
-          onChange={(thickness) =>
-            edit(
-              { thickness, relief: Math.min(card.relief, +(thickness - 0.4).toFixed(2)) },
-              'thickness',
-            )
-          }
+          onChange={(thickness) => edit({ thickness }, 'thickness')}
         />
         <Slider
           label={heightLabel}
@@ -133,12 +137,18 @@ export function PrintPanel({
           min={0.1}
           max={reliefMax}
           step={0.1}
-          value={card.relief}
+          value={composition.model.relief}
           onChange={(relief) => edit({ relief }, 'relief')}
         />
+        {card.relief > reliefMax && (
+          <p className="hint">
+            {heightLabel} is limited to {reliefMax} mm by the thin base. Increase the base thickness
+            to restore {card.relief} mm.
+          </p>
+        )}
         <div className="row total-height">
           <span>Total thickness</span>
-          <strong>{totalThickness(card)} mm</strong>
+          <strong>{totalThickness(composition.model)} mm</strong>
         </div>
       </section>
       <section className="section">

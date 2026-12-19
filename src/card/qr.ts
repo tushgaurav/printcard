@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import type { Card } from './templates'
+import { paletteFor, type Card } from './templates'
 import { contrast, luminance, rect } from './geometry'
 import type { Ink, Shape } from '../print/model'
 
@@ -30,14 +30,15 @@ export function qrPayload(card: Card): string {
 
 export function qrArt(card: Card, side: number) {
   const value = qrPayload(card)
-  const { base, accent, text } = card.colors
+  const palette = paletteFor(card)
+  const { base, accent, text } = palette
   const ink: Ink = contrast(base, text) >= contrast(base, accent) ? 'text' : 'accent'
-  const shapes: Shape[] = []
-  if (!value) return { shapes, ink, module: 0 }
+  const runs: Shape = []
+  if (!value) return { shapes: [], ink, module: 0 }
   const code = QRCode.create(value, { errorCorrectionLevel: 'M' })
   const count = code.modules.size
   const unit = side / (count + 8)
-  const invert = card.mode === 'multi' && luminance(card.colors[ink]) > luminance(base)
+  const invert = card.mode === 'multi' && luminance(palette[ink]) > luminance(base)
   const dark = (x: number, y: number) =>
     x >= 4 && y >= 4 && x < count + 4 && y < count + 4 && Boolean(code.modules.get(y - 4, x - 4))
   // Preserve the four-module quiet zone and keep the foreground dark on dark stock.
@@ -49,8 +50,10 @@ export function qrArt(card: Card, side: number) {
       }
       const start = x++
       while (x < count + 8 && dark(x, y) !== invert) x++
-      shapes.push([rect(start * unit, y * unit, (x - start) * unit, unit)])
+      runs.push(rect(start * unit, y * unit, (x - start) * unit, unit))
     }
   }
-  return { shapes, ink, module: unit }
+  // Adjacent runs share one fill, so anti-aliasing cannot introduce seams
+  // across the quiet zone or the QR finder patterns.
+  return { shapes: [runs], ink, module: unit }
 }

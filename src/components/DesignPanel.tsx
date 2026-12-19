@@ -3,6 +3,7 @@ import { Check, ChevronDown, Pipette, RotateCcw } from 'lucide-react'
 import {
   fontNames,
   getTemplate,
+  paletteFor,
   templates,
   type Card,
   type FontId,
@@ -52,10 +53,24 @@ const swatches = [
   '#36174d',
 ]
 
-export function ColorDots({ colors, mono = false }: { colors: Palette; mono?: boolean }) {
+export function ColorDots({
+  colors,
+  mono = false,
+}: {
+  colors: Palette | string[]
+  mono?: boolean
+}) {
   return (
     <span className="filaments" aria-hidden>
-      {[...new Set(mono ? [colors.base] : [colors.base, colors.text, colors.accent])].map((hex) => (
+      {[
+        ...new Set(
+          Array.isArray(colors)
+            ? colors
+            : mono
+              ? [colors.base]
+              : [colors.base, colors.text, colors.accent],
+        ),
+      ].map((hex) => (
         <i key={hex} style={{ backgroundColor: hex }} />
       ))}
     </span>
@@ -75,7 +90,7 @@ export function PrintMode({ card, edit }: PanelProps) {
           id: 'multi',
           label: (
             <>
-              <ColorDots colors={card.colors} />
+              <ColorDots colors={paletteFor(card)} />
               Multicolor
             </>
           ),
@@ -199,11 +214,17 @@ export function DesignPanel({ card, edit }: PanelProps) {
         <PrintMode card={card} edit={edit} />
         <div className="color-fields">
           {(['base', 'text', 'accent'] as const)
-            .filter((id) => id === 'base' || multi)
+            .filter((id) => id === 'base' || (multi && (id !== 'accent' || !card.linkColors)))
             .map((id) => (
               <ColorField
                 key={id}
-                label={{ base: 'Card base', text: 'Text', accent: 'Accent' }[id]}
+                label={
+                  {
+                    base: 'Card base',
+                    text: card.linkColors ? 'Text & accent' : 'Text',
+                    accent: 'Accent',
+                  }[id]
+                }
                 value={card.colors[id]}
                 onChange={(color) =>
                   edit({ colors: { ...card.colors, [id]: color } }, 'color-' + id)
@@ -211,6 +232,16 @@ export function DesignPanel({ card, edit }: PanelProps) {
               />
             ))}
         </div>
+        {multi && (
+          <div className="row control-row">
+            <span>Link text and accent colors</span>
+            <Toggle
+              label="Link text and accent colors"
+              checked={card.linkColors}
+              onChange={(linkColors) => edit({ linkColors })}
+            />
+          </div>
+        )}
         {multi && (
           <div className="palette-options">
             {templates.slice(0, 10).map((t) => (
@@ -230,7 +261,7 @@ export function DesignPanel({ card, edit }: PanelProps) {
                     ' 51%,' +
                     t.colors.text +
                     ' 51% 72%,' +
-                    t.colors.accent +
+                    (card.linkColors ? t.colors.text : t.colors.accent) +
                     ' 72%)',
                 }}
               />
@@ -341,7 +372,7 @@ export function DesignPanel({ card, edit }: PanelProps) {
         </div>
         {card.logoEnabled && (
           <>
-            {multi && (
+            {multi && !card.linkColors && (
               <label className="field">
                 <span>Logo color</span>
                 <Select

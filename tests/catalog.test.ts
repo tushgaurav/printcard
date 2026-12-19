@@ -35,7 +35,7 @@ async function checkExport(card: Card, format: PrintFormat) {
     assert.equal(report.degenerate, 0)
     assert.ok(report.shellVolumes.every((volume) => volume > 0))
   }
-  const size = [card.width, card.height, totalThickness(card)]
+  const size = [card.width, card.height, totalThickness(model)]
   size.forEach((dimension, axis) => {
     assert.ok(Math.abs(Math.min(...reports.map((r) => r.min[axis]))) < 0.001)
     assert.ok(Math.abs(Math.max(...reports.map((r) => r.max[axis])) - dimension) < 0.001)

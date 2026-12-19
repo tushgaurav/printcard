@@ -1,0 +1,139 @@
+import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { unzipSync } from 'fflate'
+import { PNG } from 'pngjs'
+import jsQR from 'jsqr'
+import { analyzeMesh, read3mf, readStl } from '../../src/print/inspect'
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: typeof name === 'string' })
+const click = (page: Page, name: string | RegExp) => button(page, name).click()
+async function download(page: Page, suffix: string) {
+  const done = page.waitForEvent('download')
+  await click(page, 'Download ' + suffix.toUpperCase())
+  const file = await done
+  expect(file.suggestedFilename()).toMatch(new RegExp('\\.' + suffix + '$'))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  return readFile(await file.path())
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await expect(button(page, 'Export')).toBeVisible()
+})
+
+test('3MF, grouped STL and merged STL downloads reflect real colors, depths and dimensions', async ({
+  page,
+}) => {
+  await click(page, 'Export')
+  await expect(page.getByRole('listitem')).toHaveCount(3)
+  const tri = read3mf(await download(page, '3mf'))
+  expect(tri.materials.map((m) => m.color)).toEqual(['#242527FF', '#FBF9F1FF', '#FF6024FF'])
+  expect([...tri.extruders.values()]).toEqual([1, 2, 3])
+  await click(page, 'Design')
+  const link = page.getByRole('switch', { name: 'Link text and accent colors' })
+  await link.click()
+  await click(page, 'Export')
+  await expect(page.getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByText('Text + Accent')).toBeVisible()
+  const duo = read3mf(await download(page, '3mf'))
+  expect([...duo.extruders.values()]).toEqual([1, 2, 2])
+  await click(page, 'Print')
+  await click(page, 'Flush inlay')
+  await click(page, 'Export')
+  await expect(button(page, /^STL /)).toHaveCount(0)
+  await click(page, /^Separate STLs/)
+  const zip = unzipSync(await download(page, 'zip'))
+  const models = Object.entries(zip).filter(([name]) => name.endsWith('.stl'))
+  expect(models).toHaveLength(2)
+  for (const [, data] of models) {
+    const report = analyzeMesh(readStl(data))
+    expect(report.badEdges).toBe(0)
+    expect(report.degenerate).toBe(0)
+    expect(report.max[2]).toBeCloseTo(1.2, 4)
+  }
+  await click(page, 'Single color')
+  const base = page.getByRole('spinbutton', { name: 'Base thickness value' })
+  const relief = page.getByRole('spinbutton', { name: 'Artwork height value' })
+  await base.fill('0.6')
+  await base.press('Enter')
+  await expect(relief).toHaveValue('0.2')
+  await base.fill('1.8')
+  await base.press('Enter')
+  await expect(relief).toHaveValue('0.4')
+  await click(page, 'Engraved')
+  await click(page, 'Export')
+  const mesh = analyzeMesh(readStl(await download(page, 'stl')))
+  expect(mesh.badEdges).toBe(0)
+  expect(mesh.min).toEqual([0, 0, 0])
+  expect(mesh.max[2]).toBeCloseTo(1.8)
+  expect(mesh.volume).toBeLessThan(85 * 55 * 1.8)
+  await click(page, 'Multicolor')
+  await click(page, 'Design')
+  await link.click()
+  await expect(button(page, /^Set accent color, #ff6024/i)).toBeVisible()
+})
+
+test('Exported artwork is a physical-size vector and PNG is a studio rendering', async ({
+  page,
+}) => {
+  await click(page, 'Export')
+  await click(page, 'Image')
+  const png = PNG.sync.read(await download(page, 'png'))
+  expect([png.width, png.height]).toEqual([2000, 1500])
+  await click(page, 'Export')
+  await click(page, 'Image')
+  await click(page, /^SVG artwork/)
+  const svg = (await download(page, 'svg')).toString()
+  expect(svg).toContain('width="85mm" height="55mm"')
+  expect(svg).toContain('<path')
+  expect(svg).not.toMatch(/<text|<image|<script|NaN/)
+})
+
+test('QR codes decode from the actual flat preview and invalid destinations block print export', async ({
+  page,
+}) => {
+  await click(page, 'Flat view')
+  await page.getByRole('switch', { name: 'Show QR code' }).click()
+  const area = page.getByRole('button', { name: 'Move QR code' })
+  async function scan() {
+    const png = PNG.sync.read(await area.screenshot({ animations: 'disabled' }))
+    return jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data
+  }
+  await expect.poll(scan).toBe('https://morgan.design')
+  const target = page.getByRole('combobox', { name: 'QR code destination' })
+  await target.selectOption('vcard')
+  await expect.poll(scan).toContain('EMAIL:alex@morgan.design')
+  await target.selectOption('custom')
+  await click(page, 'Export')
+  await expect(button(page, 'Download 3MF')).toBeDisabled()
+  await click(page, 'Close dialog')
+  await page
+    .getByRole('textbox', { name: 'QR code link or text' })
+    .fill('https://example.com/hello')
+  await expect.poll(scan).toBe('https://example.com/hello')
+})
+
+test('Logo import traces SVG, preserves a cutout and rejects an invalid file', async ({ page }) => {
+  const upload = page.locator('.logo-section input[type="file"]')
+  await upload.setInputFiles({ name: 'empty.png', mimeType: 'image/png', buffer: Buffer.alloc(0) })
+  await expect(page.getByRole('alert')).toContainText('empty')
+  await expect(button(page, 'Use logo')).toBeDisabled()
+  await click(page, 'Cancel')
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path fill-rule="evenodd" d="M10 10H190V190H10Z M60 60H140V140H60Z"/></svg>'
+  await upload.setInputFiles({
+    name: 'studio.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(svg),
+  })
+  await expect(button(page, 'Use logo')).toBeEnabled()
+  await click(page, 'Use logo')
+  await click(page, 'Signal')
+  await expect(button(page, 'Choose logo, studio.svg')).toBeVisible()
+  await page.reload()
+  const stored = button(page, 'Choose logo, studio.svg')
+  await expect(stored).toBeVisible()
+  const path = await stored.locator('.mark-chip path').getAttribute('d')
+  expect(path?.match(/M/g)).toHaveLength(2)
+})

@@ -38,6 +38,7 @@ const cardSchema = v.pipe(
     contactIcons: v.boolean(),
     logo: v.picklist([...keys(markNames), 'custom'] as const),
     logoEnabled: v.boolean(),
+    linkColors: v.optional(v.boolean(), false),
     logoInk: v.picklist(['text', 'accent']),
     logoSize: numeric(40, 200),
     upload: v.optional(v.object({ name: string(300), shape })),
@@ -61,7 +62,6 @@ const cardSchema = v.pipe(
   }),
   v.check(
     (card) =>
-      card.relief < card.thickness &&
       (card.logo !== 'custom' || !!card.upload) &&
       (card.mode === 'multi' ? card.finish !== 'engraved' : card.finish !== 'inlay'),
   ),

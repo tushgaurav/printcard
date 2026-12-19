@@ -262,6 +262,7 @@ export type Card = Omit<PrintModel, 'art'> & {
   logoEnabled: boolean
   logoSize: number
   logoInk: Ink
+  linkColors: boolean
   upload?: { name: string; shape: Shape }
   pattern: boolean
   qr: boolean
@@ -288,6 +289,7 @@ export const defaultCard: Card = {
   contactIcons: true,
   logo: 'asterisk',
   logoEnabled: true,
+  linkColors: false,
   logoSize: 100,
   logoInk: 'accent',
   pattern: true,
@@ -322,14 +324,24 @@ export function applyTemplate(card: Card, template: Template): Card {
     contactIcons: template.layout === 'classic' || template.id === 'circuit',
   }
 }
+export function paletteFor(card: Card) {
+  return card.linkColors ? { ...card.colors, accent: card.colors.text } : card.colors
+}
+
+/** Preserve the requested relief across temporary thickness changes. */
+export function maxRelief(thickness: number) {
+  return Math.min(1, +(thickness - 0.4).toFixed(2))
+}
+
 export function inks(model: Pick<PrintModel, 'mode' | 'colors'>) {
   const { colors } = model
   return model.mode === 'multi'
     ? colors
     : { base: colors.base, text: colors.base, accent: colors.base }
 }
-export function totalThickness(model: Pick<PrintModel, 'thickness' | 'relief' | 'finish'>) {
-  return +(model.thickness + (model.finish === 'raised' ? model.relief : 0)).toFixed(2)
+export function totalThickness(model: PrintModel) {
+  const raised = model.finish === 'raised' && (model.art.accent.length || model.art.text.length)
+  return +(model.thickness + (raised ? model.relief : 0)).toFixed(2)
 }
 export const cardSizes = [
   { name: 'European', width: 85, height: 55 },

@@ -17,7 +17,14 @@ import {
   Upload,
 } from 'lucide-react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { contactNames, markNames, type Card, type ContactId, type MarkId } from '../card/templates'
+import {
+  paletteFor,
+  contactNames,
+  markNames,
+  type Card,
+  type ContactId,
+  type MarkId,
+} from '../card/templates'
 import { mark } from '../card/marks'
 import { pathString } from '../card/svg'
 import { qrPayload } from '../card/qr'
@@ -114,7 +121,7 @@ function LogoImport({
         <div
           className="logo-proof"
           aria-busy={pending}
-          style={{ background: card.colors.base, color: card.colors[card.logoInk] }}
+          style={{ background: card.colors.base, color: paletteFor(card)[card.logoInk] }}
         >
           {shape ? (
             <MarkIcon card={{ ...card, upload }} id="custom" />
@@ -220,7 +227,10 @@ export function LogoEditor({ card, edit }: PanelProps) {
               <button className="logo-select field-box" aria-label={'Choose logo, ' + title}>
                 <span
                   className="mark-chip"
-                  style={{ color: card.colors[card.logoInk], backgroundColor: card.colors.base }}
+                  style={{
+                    color: paletteFor(card)[card.logoInk],
+                    backgroundColor: card.colors.base,
+                  }}
                 >
                   <MarkIcon card={card} id={card.logo} />
                 </span>

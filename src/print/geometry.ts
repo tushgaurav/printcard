@@ -2,6 +2,7 @@ import type { CrossSection, Manifold, Vec2 } from 'manifold-3d'
 import type { Ink, PrintModel, Shape } from './model'
 import { Arena, loadManifold, type Wasm } from './manifold'
 import { INKS, normalizeColor, PrintExportError } from './validate'
+import { filamentPlan, ROLE_NAMES, ROLES, type Filament, type Role } from './materials'
 
 /**
  * Noise tolerance in mm. Art is closed (grow, shrink) then opened (shrink, grow) by this radius:
@@ -27,22 +28,11 @@ const ROUND_SEGMENTS = 8
 const MITER_LIMIT = 4
 const Z_EPS = 1e-7
 
-export type Role = 'base' | Ink
-export const ROLES: readonly Role[] = ['base', 'text', 'accent']
-export const ROLE_NAMES: Record<Role, string> = { base: 'Base', text: 'Text', accent: 'Accent' }
-
 export interface MeshData {
   /** x, y, z per vertex in mm, card front facing +z, card bottom at z = 0. */
   positions: Float32Array
   /** Three vertex indices per triangle, counter-clockwise seen from outside. */
   indices: Uint32Array
-}
-
-export interface Filament {
-  /** 1-based slicer filament / extruder number. */
-  index: number
-  color: string
-  roles: Role[]
 }
 
 export interface Body {
@@ -125,23 +115,14 @@ class Builder {
 
     const byRole = this.multiLayers(inks)
     const present = ROLES.filter((role) => byRole[role].length > 0)
-    const filaments: Filament[] = []
-    const filamentOf = {} as Record<Role, Filament>
-    for (const role of present) {
-      const color = normalizeColor(model.colors[role], role)
-      let filament = filaments.find((f) => f.color === color)
-      if (!filament) filaments.push((filament = { index: filaments.length + 1, color, roles: [] }))
-      filament.roles.push(role)
-      filamentOf[role] = filament
-    }
-
+    const filaments = filamentPlan(model, present)
     const groups: Role[][] =
       grouping === 'role' ? present.map((role) => [role]) : filaments.map((f) => f.roles)
     const bodies: Body[] = []
     for (const roles of groups) {
       const mesh = this.mesh(this.solid(roles.flatMap((role) => byRole[role])))
       if (!mesh) continue
-      const filament = filamentOf[roles[0]]
+      const filament = filaments.find((f) => f.roles.includes(roles[0]))!
       bodies.push({
         name: roles.map((role) => ROLE_NAMES[role]).join(' + '),
         roles,

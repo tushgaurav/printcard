@@ -205,3 +205,34 @@ test('Relief and color constraints keep the requested settings in the editable p
   }).model
   assert.equal(totalThickness(blank), defaultCard.thickness)
 })
+
+test('Changing QR size reserves a square separate from actual artwork and contact fields', () => {
+  const full: Card = {
+    ...defaultCard,
+    name: 'Taylor Winters',
+    company: 'Morgan Design',
+    bodySize: 135,
+    qr: true,
+    contacts: [
+      ...defaultCard.contacts,
+      { type: 'address', value: 'San Francisco' },
+      { type: 'social', value: '@winter' },
+    ],
+  }
+  for (const t of templates)
+    for (const qrSize of [14, undefined, 50]) {
+      const result = compose({ ...applyTemplate(full, t), bodySize: 135, qrSize })
+      const code = result.groups.find((g) => g.id === 'qr')!
+      assert.ok(code.w === code.h && code.w >= 14 && code.w <= 39.1)
+      assert.ok(result.module > 0)
+      assert.ok(
+        !result.issues.some((i) => i.message.includes('overlap') || i.level === 'error'),
+        t.id,
+      )
+    }
+  const small = compose({ ...full, qrSize: 14 })
+  assert.ok(small.issues.some((i) => i.message.includes('cells')))
+  assert.match(qrPayload({ ...full, qrMode: 'vcard' }), /NOTE:San Francisco\\n@winter/)
+  const empty = compose({ ...full, qrMode: 'vcard', name: '', company: '' })
+  assert.ok(empty.issues.some((i) => i.level === 'error' && i.message.includes('name or company')))
+})

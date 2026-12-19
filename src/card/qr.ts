@@ -1,7 +1,15 @@
 import QRCode from 'qrcode'
 import { paletteFor, type Card } from './templates'
-import { contrast, luminance, rect } from './geometry'
+import { clamp, contrast, luminance, rect } from './geometry'
 import type { Ink, Shape } from '../print/model'
+
+/** Size includes the four-cell quiet zone required on every side. */
+export function qrDimensions(card: Card) {
+  const { width, height } = card
+  const max = Math.floor(Math.min(width * 0.46, height - 8) * 2) / 2
+  const preferred = Math.round(Math.min((width * 30.5) / 85, (height * 42) / 55) * 2) / 2
+  return { max, side: clamp(card.qrSize ?? preferred, 14, max) }
+}
 
 export function qrPayload(card: Card): string {
   if (card.qrMode === 'custom') return card.qrValue.trim()
@@ -9,18 +17,28 @@ export function qrPayload(card: Card): string {
   const url = field('website')
   const link = url && !/^https?:\/\//i.test(url) ? 'https://' + url : url
   if (card.qrMode === 'website') return link
+  const name = card.name.trim() || card.company.trim()
+  if (!name) return ''
   const escape = (s: string) => s.replace(/([\\,;])/g, '\\$1').replace(/\r?\n/g, '\\n')
   return [
     'BEGIN:VCARD',
     'VERSION:3.0',
-    'FN:' + escape(card.name),
-    'N:;' + escape(card.name) + ';;;',
+    'FN:' + escape(name),
+    'N:;' + escape(name) + ';;;',
     ...[
       ['ORG', card.company],
       ['TITLE', card.role],
       ['TEL', field('phone')],
       ['EMAIL', field('email')],
       ['URL', link],
+      [
+        'NOTE',
+        card.contacts
+          .filter((c) => ['social', 'address', 'custom'].includes(c.type))
+          .map((c) => c.value.trim())
+          .filter(Boolean)
+          .join('\n'),
+      ],
     ]
       .filter(([, value]) => value)
       .map(([key, value]) => key + ':' + escape(value)),
@@ -35,7 +53,17 @@ export function qrArt(card: Card, side: number) {
   const ink: Ink = contrast(base, text) >= contrast(base, accent) ? 'text' : 'accent'
   const runs: Shape = []
   if (!value) return { shapes: [], ink, module: 0 }
-  const code = QRCode.create(value, { errorCorrectionLevel: 'M' })
+  let code
+  try {
+    code = QRCode.create(value, { errorCorrectionLevel: 'M' })
+  } catch {
+    return {
+      shapes: [],
+      ink,
+      module: 0,
+      error: 'The QR code could not fit this content. Shorten the details or use a link.',
+    }
+  }
   const count = code.modules.size
   const unit = side / (count + 8)
   const invert = card.mode === 'multi' && luminance(palette[ink]) > luminance(base)

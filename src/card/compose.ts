@@ -5,8 +5,8 @@ import { bounds, fitOffset, contrast, transform, type Bounds } from './geometry'
 import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
-import { qrArt } from './qr'
-import { fitColumn, nameBlock, type ColumnItem } from './layout'
+import { qrArt, qrDimensions } from './qr'
+import { fitColumn, fitSideMark, nameBlock, type ColumnItem } from './layout'
 
 export type Issue = { level: 'error' | 'warning'; message: string }
 export type PlacedGroup = Bounds & {
@@ -40,7 +40,7 @@ type Placement = {
   splitName?: boolean
 }
 
-function layoutFor(card: Card): Placement {
+function presetLayout(card: Card): Placement {
   const base: Placement = {
     x: 6.3,
     nameY: 23.65,
@@ -52,7 +52,6 @@ function layoutFor(card: Card): Placement {
     contactBottom: 49,
     contactWidth: 40.5,
   }
-  if (card.qr) return { ...base, width: 42, contactWidth: 42 }
   const { layout, id } = getTemplate(card.template)
   switch (layout) {
     case 'center':
@@ -104,6 +103,23 @@ function layoutFor(card: Card): Placement {
     default:
       return id === 'eclipse' ? { ...base, width: 34.1, contactWidth: 35.7 } : base
   }
+}
+
+/** Keep each template's hierarchy and reserve a clear square for the QR. */
+function layoutFor(card: Card): Placement {
+  const base = presetLayout(card)
+  if (!card.qr) return base
+  const { layout } = getTemplate(card.template)
+  const width = 85 - 4.25 - (qrDimensions(card).side * 85) / card.width - 6.3 - 2.5
+  const fit = { ...base, width, contactWidth: width }
+  if (layout === 'center') {
+    const x = 6.3 + width / 2
+    return { ...fit, x, contactX: x, logo: [x, 10.3, 7.35] }
+  }
+  if (layout === 'folio')
+    return { ...fit, nameY: 14.25, roleY: 20.8, nameSize: 8, logo: [10.2, 29.3, 7.8] }
+  if (layout === 'stack') return { ...fit, logo: [6.3 + width - 3.4, 9.86, 6.8] }
+  return fit
 }
 
 /** Lay out once in physical units. The viewer, drag handles and downloads consume this same result. */
@@ -164,8 +180,8 @@ export function compose(card: Card): Composition {
   }
   if (card.pattern && !card.qr) art.accent = transform(getPattern(card.template), 0, 0, sx, sy)
   const centered = layout.align === 'center'
-  const split = !card.qr && template.layout === 'split'
-  const sideLogo = !card.qr && (template.layout === 'folio' || template.layout === 'stack')
+  const split = template.layout === 'split' || (card.qr && template.layout === 'folio')
+  const sideLogo = (!card.qr && template.layout === 'folio') || template.layout === 'stack'
   const separator = card.pattern && !card.qr && template.id === 'editorial'
   const openColumn = !card.qr && (!card.pattern || template.id === 'plain')
   const [mx, my, ms] = layout.logo
@@ -279,7 +295,10 @@ export function compose(card: Card): Composition {
     if (row.size) minType = Math.min(minType, row.size)
     add(row.id, { [row.id === 'logo' ? card.logoInk : 'text']: row.shapes })
   }
-  if (sideLogo) add('logo', { [card.logoInk]: logo })
+  if (sideLogo) {
+    const heading = column.find((row) => row.id === 'name')?.shapes || []
+    add('logo', { [card.logoInk]: fitSideMark(logo, heading, top, s) })
+  }
   if (separator) {
     const contentBottom = column.at(-1)?.bottom
     if (contentBottom !== undefined && Number.isFinite(contactTop)) {
@@ -289,7 +308,7 @@ export function compose(card: Card): Composition {
   }
   add('contacts', { text: lines, accent: icons })
   if (card.qr) {
-    const side = Math.min(30.5 * sx, 42 * sy)
+    const { side } = qrDimensions(card)
     const qx = width - 4.25 * sx - side,
       qy = (height - side) / 2
     const qr = qrArt(card, side)
@@ -298,9 +317,12 @@ export function compose(card: Card): Composition {
       issues.push({
         level: 'error',
         message:
-          card.qrMode === 'website'
-            ? 'Add a website or change the QR code destination.'
-            : 'Enter the text or link for the QR code.',
+          qr.error ??
+          {
+            website: 'Add a website or change the QR code destination.',
+            custom: 'Enter the text or link for the QR code.',
+            vcard: 'Add a name or company to the contact card.',
+          }[card.qrMode],
       })
     else add('qr', { [qr.ink]: transform(qr.shapes, qx, qy) }, { x: qx, y: qy, w: side, h: side })
     if (mode === 'single')
@@ -317,7 +339,8 @@ export function compose(card: Card): Composition {
     if (module && module < 0.48)
       issues.push({
         level: 'warning',
-        message: 'This QR code has small cells. Use a shorter link or a finer nozzle.',
+        message:
+          'The QR cells are small. Enlarge the code, shorten the link or use a finer nozzle.',
       })
   }
   if (missing.size)

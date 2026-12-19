@@ -87,7 +87,9 @@ export default function App() {
             </button>
           </div>
           <div className="inspector-scroll" ref={scroll} key={editor.id}>
-            {panel === 'content' && <ContentPanel card={card} edit={edit} />}
+            {panel === 'content' && (
+              <ContentPanel card={card} edit={edit} qrModule={composition.module} />
+            )}
             {panel === 'design' && <DesignPanel card={card} edit={edit} />}
             {panel === 'print' && (
               <PrintPanel

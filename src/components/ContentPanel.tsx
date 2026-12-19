@@ -27,7 +27,7 @@ import {
 } from '../card/templates'
 import { mark } from '../card/marks'
 import { pathString } from '../card/svg'
-import { qrPayload } from '../card/qr'
+import { qrDimensions, qrPayload } from '../card/qr'
 import { type Edit } from '../editor/history'
 import { ClosePanel, Modal, Panel, Select, Slider, Toggle } from './Controls'
 import { importLogo, LOGO_ACCEPT } from '../card/importLogo'
@@ -290,7 +290,8 @@ export function LogoEditor({ card, edit }: PanelProps) {
   )
 }
 
-export function ContentPanel({ card, edit }: PanelProps) {
+export function ContentPanel({ card, edit, qrModule }: PanelProps & { qrModule: number }) {
+  const qr = qrDimensions(card)
   const { contacts } = card
   const [companyField, setCompanyField] = useState(!!card.company)
   const nextFocus = useRef<string | undefined>(undefined)
@@ -512,7 +513,25 @@ export function ContentPanel({ card, edit }: PanelProps) {
             ) : card.qrMode === 'website' ? (
               <p className="hint url">{qrPayload(card) || 'Add a website in Contact details.'}</p>
             ) : null}
-            <p className="hint">The code replaces the pattern and uses a left-aligned layout.</p>
+            <Slider
+              label="Code size"
+              value={qr.side}
+              unit="mm"
+              min={14}
+              max={qr.max}
+              step={0.5}
+              onChange={(qrSize) => edit({ qrSize }, 'qrSize')}
+            />
+            <div className="row">
+              <p className="hint">
+                {qrModule ? qrModule.toFixed(2) + ' mm per cell. ' : ''}Includes a clear border.
+              </p>
+              {card.qrSize !== undefined && (
+                <button className="link" onClick={() => edit({ qrSize: undefined })}>
+                  Auto size
+                </button>
+              )}
+            </div>
           </div>
         )}
       </section>

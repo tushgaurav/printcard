@@ -266,6 +266,7 @@ export type Card = Omit<PrintModel, 'art'> & {
   upload?: { name: string; shape: Shape }
   pattern: boolean
   qr: boolean
+  qrSize?: number
   qrMode: 'website' | 'custom' | 'vcard'
   qrValue: string
   offsets: Partial<Record<Group, Point>>

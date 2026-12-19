@@ -118,3 +118,18 @@ export function fitColumn(
     return { id: r.id, shapes, size: r.size && r.size * scale, bottom: cursor }
   })
 }
+
+/** A second name line may extend below a side mark. When the contact area
+ * pushes it upward, move the mark up to keep the requested word size. */
+export function fitSideMark(logo: Shape[], heading: Shape[], top: number, unit: number) {
+  if (!logo.length) return logo
+  const box = bounds(logo)
+  let bottom = box.y + box.h
+  for (const letter of heading) {
+    const glyph = bounds([letter])
+    if (glyph.x + glyph.w > box.x - unit) bottom = Math.min(bottom, glyph.y - 1.15 * unit)
+  }
+  if (bottom >= box.y + box.h || bottom <= top) return logo
+  const scale = Math.min(1, (bottom - top) / box.h)
+  return transform(logo, (box.x + box.w / 2) * (1 - scale), bottom - (box.y + box.h) * scale, scale)
+}

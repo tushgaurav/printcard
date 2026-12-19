@@ -44,6 +44,7 @@ const cardSchema = v.pipe(
     upload: v.optional(v.object({ name: string(300), shape })),
     pattern: v.boolean(),
     qr: v.boolean(),
+    qrSize: v.optional(numeric(14, 51)),
     qrMode: v.picklist(['website', 'vcard', 'custom']),
     qrValue: string(500),
     template: v.picklist(templates.map((t) => t.id)),

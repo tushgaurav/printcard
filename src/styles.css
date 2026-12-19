@@ -983,6 +983,7 @@ select {
   border-radius: 11px;
 }
 .view-switch button {
+  transition-property: transform;
   height: 30px;
   flex: auto;
   border-radius: 7px;

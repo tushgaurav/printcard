@@ -45,7 +45,8 @@ export function useEditor() {
     const keys = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
-        document.querySelector('[role="dialog"]') ||
+        document.querySelector('.modal') ||
+        (e.target instanceof HTMLInputElement && e.target.closest('.color-value,.number-input')) ||
         !(e.metaKey || e.ctrlKey) ||
         e.altKey
       )

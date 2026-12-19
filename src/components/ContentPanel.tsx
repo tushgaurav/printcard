@@ -284,17 +284,23 @@ export function ContentPanel({ card, edit }: PanelProps) {
   const { contacts } = card
   const [companyField, setCompanyField] = useState(!!card.company)
   const nextFocus = useRef<string | undefined>(undefined)
-  useEffect(() => {
+  const focusAfterMenu = (event: Event) => {
     const target = nextFocus.current
     if (!target) return
+    event.preventDefault()
     nextFocus.current = undefined
-    const timer = requestAnimationFrame(() => document.getElementById(target)?.focus())
-    return () => cancelAnimationFrame(timer)
-  }, [companyField, contacts])
+    document.getElementById(target)?.focus()
+  }
+  const remove = (i: number) => {
+    const rows = contacts.filter((_, j) => i !== j)
+    nextFocus.current = rows.length ? 'contact-' + Math.min(i, rows.length - 1) : 'add-field'
+    edit({ contacts: rows })
+  }
   const shift = (i: number, by: number) => {
     const rows = contacts.slice()
     const [moved] = rows.splice(i, 1)
     rows.splice(i + by, 0, moved)
+    nextFocus.current = 'contact-' + (i + by)
     edit({ contacts: rows })
   }
   const add = (id: ContactId | 'company') => {
@@ -366,7 +372,10 @@ export function ContentPanel({ card, edit }: PanelProps) {
               const Icon = contactIcons[type]
               const label = contactNames[type]
               return (
-                <div key={type + i} className="field-box contact-input">
+                <div
+                  key={type + contacts.slice(0, i).filter((c) => c.type === type).length}
+                  className="field-box contact-input"
+                >
                   <Icon size={16} />
                   <input
                     aria-label={label}
@@ -401,6 +410,7 @@ export function ContentPanel({ card, edit }: PanelProps) {
                         className="menu"
                         sideOffset={4}
                         collisionPadding={10}
+                        onCloseAutoFocus={focusAfterMenu}
                       >
                         <Menu.Item disabled={i === 0} onSelect={() => shift(i, -1)}>
                           <ArrowUp size={15} />
@@ -414,10 +424,7 @@ export function ContentPanel({ card, edit }: PanelProps) {
                           Move down
                         </Menu.Item>
                         <Menu.Separator />
-                        <Menu.Item
-                          className="danger"
-                          onSelect={() => edit({ contacts: contacts.filter((_, j) => i !== j) })}
-                        >
+                        <Menu.Item className="danger" onSelect={() => remove(i)}>
                           <Trash2 size={15} />
                           Remove field
                         </Menu.Item>
@@ -431,7 +438,7 @@ export function ContentPanel({ card, edit }: PanelProps) {
         )}
         {(!showCompany || contacts.length < 5) && (
           <Menu.Root>
-            <Menu.Trigger className="text-button add-field">
+            <Menu.Trigger id="add-field" className="text-button add-field">
               <Plus size={16} />
               Add field
             </Menu.Trigger>
@@ -440,9 +447,7 @@ export function ContentPanel({ card, edit }: PanelProps) {
                 className="menu"
                 sideOffset={5}
                 align="start"
-                onCloseAutoFocus={(event) => {
-                  if (nextFocus.current) event.preventDefault()
-                }}
+                onCloseAutoFocus={focusAfterMenu}
               >
                 {!showCompany && (
                   <Menu.Item onSelect={() => add('company')}>

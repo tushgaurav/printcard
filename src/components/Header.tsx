@@ -65,6 +65,9 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
                 sideOffset={9}
                 collisionPadding={12}
                 className="menu project-menu"
+                onCloseAutoFocus={(e) => {
+                  if (document.querySelector('.modal')) e.preventDefault()
+                }}
               >
                 <Menu.Label>{saved ? 'Saved in this browser' : 'Save unavailable'}</Menu.Label>
                 <Menu.Item onSelect={() => setDialog('rename')}>
@@ -187,8 +190,14 @@ function NameDialog({
   onSave: (v: string) => void
 }) {
   const [title, setTitle] = useState(initial)
+  const input = useRef<HTMLInputElement>(null)
   return (
-    <Modal title={creating ? 'New card' : 'Rename card'} className="name-modal" onClose={onClose}>
+    <Modal
+      title={creating ? 'New card' : 'Rename card'}
+      className="name-modal"
+      initialFocus={input}
+      onClose={onClose}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -200,12 +209,7 @@ function NameDialog({
             <span>Project name</span>
             <input
               value={title}
-              ref={(el) => {
-                if (el && document.activeElement !== el) {
-                  el.focus()
-                  el.select()
-                }
-              }}
+              ref={input}
               maxLength={80}
               onChange={(e) => setTitle(e.target.value)}
             />

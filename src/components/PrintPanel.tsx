@@ -85,6 +85,7 @@ export function PrintPanel({
                 value={card.width}
                 unit="mm"
                 step={0.01}
+                arrowStep={0.5}
                 onChange={(width) => edit({ width }, 'width')}
               />
             </label>
@@ -97,6 +98,7 @@ export function PrintPanel({
                 value={card.height}
                 unit="mm"
                 step={0.01}
+                arrowStep={0.5}
                 onChange={(height) => edit({ height }, 'height')}
               />
             </label>

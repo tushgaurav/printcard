@@ -6,6 +6,7 @@ import {
   useId,
   useState,
   type ButtonHTMLAttributes,
+  type RefObject,
   type ReactElement,
   type ReactNode,
 } from 'react'
@@ -59,16 +60,28 @@ export function IconButton({
 export function Modal({
   title,
   description,
+  initialFocus,
   onClose,
   children,
   className = '',
 }: {
   title: string
   description?: string
+  initialFocus?: RefObject<HTMLInputElement | null>
   onClose: () => void
   children: ReactNode
   className?: string
 }) {
+  // Dialogs opened by a menu item outlive that item. Restore the menu
+  // trigger instead, so the next Tab continues from the same place.
+  const [trigger] = useState(() => {
+    const active = document.activeElement
+    return active?.closest('[role="menu"]')
+      ? document.querySelector<HTMLElement>('.project-trigger')
+      : active instanceof HTMLElement
+        ? active
+        : null
+  })
   return (
     <Dialog.Root
       open
@@ -80,6 +93,18 @@ export function Modal({
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
           className={'modal ' + className}
+          onOpenAutoFocus={(e) => {
+            const input = initialFocus?.current
+            if (!input) return
+            e.preventDefault()
+            input.focus()
+            input.select()
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!trigger?.isConnected) return
+            e.preventDefault()
+            trigger.focus({ preventScroll: true })
+          }}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <div className="modal-header">
@@ -223,12 +248,22 @@ type NumericProps = {
   min: number
   max: number
   step: number
+  arrowStep?: number
   unit: string
   label: string
   onChange: (value: number) => void
 }
 
-export function NumberInput({ value, min, max, step, unit, label, onChange }: NumericProps) {
+export function NumberInput({
+  value,
+  min,
+  max,
+  step,
+  arrowStep = step,
+  unit,
+  label,
+  onChange,
+}: NumericProps) {
   const [draft, setDraft] = useState<string>()
   function finish() {
     if (draft !== undefined && draft.trim() !== '' && Number.isFinite(Number(draft))) {
@@ -255,8 +290,10 @@ export function NumberInput({ value, min, max, step, unit, label, onChange }: Nu
           if (e.key === 'Escape') setDraft(undefined)
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault()
+            const start = draft && Number.isFinite(+draft) ? +draft : value
+            const delta = arrowStep * (e.shiftKey ? 10 : 1)
             setDraft(undefined)
-            onChange(+clamp(value + step * (e.key === 'ArrowUp' ? 1 : -1), min, max).toFixed(3))
+            onChange(+clamp(start + delta * (e.key === 'ArrowUp' ? 1 : -1), min, max).toFixed(3))
           }
         }}
       />

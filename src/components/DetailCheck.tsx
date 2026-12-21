@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, Info, LoaderCircle, Minus, Plus, ScanLine } from 'lucide-react'
 import { pathString } from '../card/svg'
 import { bounds, clamp, signedArea } from '../card/geometry'
-import type { Composition } from '../card/compose'
+import type { Composition, TextField } from '../card/compose'
 import { groupLabels } from '../card/templates'
 import type { PrintModel } from '../print/model'
 import { usePrintAnalysis } from '../editor/usePrintAnalysis'
@@ -15,11 +15,14 @@ type CheckProps = { model: PrintModel; lineWidth: number }
 export function TextWarning({
   composition,
   lineWidth,
+  field: sample,
 }: {
   composition: Composition
   lineWidth: number
+  field?: TextField
 }) {
-  const { model, lettering, groups } = composition
+  const { model, groups } = composition
+  const lettering = sample?.art.text ?? composition.lettering
   const letters = useMemo<PrintModel>(
     () => ({
       ...model,

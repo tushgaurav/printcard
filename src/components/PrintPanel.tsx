@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, ChevronRight, Info } from 'lucide-react'
+import { BookOpen, ChevronRight, Info, RectangleHorizontal } from 'lucide-react'
 import { cardSizes, totalThickness, maxRelief } from '../card/templates'
 import type { Composition } from '../card/compose'
 import { NumberInput, Segmented, Select, Slider, Toggle } from './Controls'
@@ -23,7 +23,8 @@ export function PrintPanel({
   edit,
   composition,
   onGuide,
-}: PanelProps & { composition: Composition; onGuide: () => void }) {
+  onTest,
+}: PanelProps & { composition: Composition; onGuide: () => void; onTest: () => void }) {
   const [custom, setCustom] = useState(false)
   const preset = cardSizes.findIndex((s) => s.width === card.width && s.height === card.height)
   const single = card.mode === 'single'
@@ -91,6 +92,12 @@ export function PrintPanel({
           <TextWarning composition={composition} lineWidth={card.lineWidth} />
         )}
         <DetailCheck model={composition.model} lineWidth={card.lineWidth} />
+        {composition.fields.length > 0 && (
+          <button className="text-button" onClick={onTest}>
+            <RectangleHorizontal size={16} /> Export test strip
+            <ChevronRight size={15} />
+          </button>
+        )}
       </section>
       <section className="section">
         <h2>Dimensions</h2>

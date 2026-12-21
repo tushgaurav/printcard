@@ -8,6 +8,7 @@ import {
   type Template,
 } from '../card/templates'
 import { compose } from '../card/compose'
+import type { PrintModel } from '../print/model'
 import { makeCanvas, renderCard, renderFlat } from '../viewer/render'
 import { straight } from '../viewer/projection'
 import { IconButton, Modal, Tip } from './Controls'
@@ -16,7 +17,7 @@ export const Thumbnail = memo(function Thumbnail({
   card,
   width = 460,
 }: {
-  card: Card
+  card: Card | PrintModel
   width?: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -34,7 +35,7 @@ export const Thumbnail = memo(function Thumbnail({
     const el = ref.current!
     const ctx = el.getContext('2d')!
     ctx.clearRect(0, 0, width, height)
-    const { model } = compose(card)
+    const model = 'art' in card ? card : compose(card).model
     const surface = {
       cx: width / 2,
       cy: height / 2,

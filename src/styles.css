@@ -1337,6 +1337,9 @@ input[type='range']::-moz-range-thumb {
 .toast span {
   overflow-wrap: anywhere;
 }
+body:has(.modal) .toast {
+  display: none;
+}
 .toast button {
   height: 24px;
   width: 24px;
@@ -1878,6 +1881,24 @@ input[type='range']::-moz-range-thumb {
 }
 .export-summary span:last-child {
   margin-left: auto;
+}
+.strip-proof {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.strip-art {
+  border-radius: 9px;
+  background: #eeeff1;
+  padding: 18px;
+  display: flex;
+  justify-content: center;
+}
+.strip-art canvas {
+  width: 100%;
+  max-height: 146px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px #12161d20);
 }
 .slot-map {
   margin-top: 20px;

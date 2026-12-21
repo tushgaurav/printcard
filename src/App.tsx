@@ -18,7 +18,7 @@ const tabs = [
   { id: 'print', label: 'Print', icon: Printer },
 ] as const
 type Tab = (typeof tabs)[number]['id']
-type Dialog = 'guide' | 'export' | 'gallery'
+type Dialog = 'guide' | 'export' | 'gallery' | 'test'
 
 export default function App() {
   const [message, setMessage] = useState('')
@@ -105,6 +105,7 @@ export default function App() {
                 card={card}
                 edit={edit}
                 onGuide={() => setDialog('guide')}
+                onTest={() => setDialog('test')}
               />
             )}
             {panel !== 'print' && composition.issues.length > 0 && (
@@ -133,8 +134,9 @@ export default function App() {
           }}
         />
       )}
-      {dialog === 'export' && (
+      {(dialog === 'export' || dialog === 'test') && (
         <ExportDialog
+          initialTest={dialog === 'test'}
           composition={composition}
           card={card}
           edit={edit}

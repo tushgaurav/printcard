@@ -17,6 +17,7 @@ import { compose } from '../src/card/compose'
 import { qrPayload, websiteLink } from '../src/card/qr'
 import { makeSVG } from '../src/card/svg'
 import { checkDetails } from '../src/print/geometry'
+import { testStrip } from '../src/card/testStrip'
 
 await loadFonts(async (url) => Uint8Array.from(await readFile('public' + url)).buffer)
 
@@ -208,6 +209,41 @@ test('Small contact type preserves printable dot islands without enlarging displ
   }
   const display = lettering('.', 0, 10, { face: 'detail', size: 10, width: 50 })
   assert.ok(display.shapes[0][0].length > 4)
+})
+
+test('A text proof is a translation of the finished lettering, even for moved and wrapped fields', () => {
+  const card = {
+    ...defaultCard,
+    name: 'Serena Martínez-López',
+    company: 'Studio 8',
+    swapSides: true,
+    contacts: [
+      { type: 'email' as const, value: 'samantha.clark@mycompany.co' },
+      ...defaultCard.contacts.slice(1),
+    ],
+    offsets: { contacts: [-1, 0.5] as [number, number] },
+  }
+  const { fields, model } = compose(card)
+  assert.equal(fields.length, 4)
+  for (const field of fields) {
+    const sample = testStrip(model, field)
+    assert.equal(sample.thickness, model.thickness)
+    assert.equal(sample.relief, model.relief)
+    const before = [...field.art.text, ...field.art.accent]
+    const after = [...sample.art.text, ...sample.art.accent]
+    const box = bounds(after)
+    assert.ok(box.x >= 1.999 && box.y >= 1.999)
+    assert.ok(sample.width - box.x - box.w >= 1.999 && sample.height - box.y - box.h >= 1.999)
+    const dx = box.x - bounds(before).x,
+      dy = box.y - bounds(before).y
+    assert.equal(before.length, after.length)
+    for (const [i, shape] of before.entries())
+      for (const [j, ring] of shape.entries())
+        for (const [k, [x, y]] of ring.entries()) {
+          assert.ok(Math.abs(after[i][j][k][0] - x - dx) < 0.00001)
+          assert.ok(Math.abs(after[i][j][k][1] - y - dy) < 0.00001)
+        }
+  }
 })
 
 test('A 0.42 mm wall can follow the default lettering, contact symbols and a wrapped email', async () => {

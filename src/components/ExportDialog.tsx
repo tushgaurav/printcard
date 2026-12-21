@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
   Boxes,
@@ -12,7 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Card } from '../card/templates'
-import { totalThickness } from '../card/templates'
+import { groupLabels, totalThickness } from '../card/templates'
+import { testStrip } from '../card/testStrip'
 import { makeSVG } from '../card/svg'
 import type { Composition } from '../card/compose'
 import { download, fileBase } from '../editor/projects'
@@ -25,7 +26,8 @@ import { ManualChange, PauseInstructions } from './LayerChange'
 import { flatHeight, PNG_WIDTH, previewPNG } from '../viewer/preview'
 import { ColorDots, SlotNumber } from './DesignPanel'
 import { DetailCheck, TextWarning } from './DetailCheck'
-import { Modal, Segmented } from './Controls'
+import { Modal, Segmented, Select } from './Controls'
+import { Thumbnail } from './Templates'
 
 type Format = PrintFormat | 'png' | 'flat' | 'svg'
 const formats: Record<Format, { icon: LucideIcon; title: string; ext: string; mime: string }> = {
@@ -42,18 +44,38 @@ export function ExportDialog({
   composition,
   onClose,
   notify,
+  initialTest = false,
 }: {
   card: Card
   edit: Edit
   composition: Composition
   onClose: () => void
   notify: (msg: string) => void
+  initialTest?: boolean
 }) {
-  const { model, issues } = composition
+  const { fields, issues } = composition
+  const [testing, setTesting] = useState(initialTest)
+  const [selected, setSelected] = useState(
+    fields.find((f) => f.id === 'contacts')?.id ?? fields[0]?.id,
+  )
+  const field = testing ? fields.find((f) => f.id === selected) : undefined
+  const model = useMemo(
+    () => (field ? testStrip(composition.model, field) : composition.model),
+    [composition.model, field],
+  )
   const multi = card.mode === 'multi'
-  const slots = filamentPlan(model)
   const swap = layerChange(model, card)
-  const [format, setFormat] = useState<Format>(multi ? '3mf' : 'stl')
+  const [chosen, setFormat] = useState<Format>(multi ? '3mf' : 'stl')
+  const format = field ? (card.finish === 'inlay' ? '3mf' : 'stl') : chosen
+  // A manual swap prints all raised artwork in one color, including the
+  // contact icons. Keep the original three-color project for 3MF exports.
+  const proof = useMemo(() => {
+    if (!multi || format !== 'stl') return model
+    const { base, text, accent } = model.colors
+    const ink = model.art.text.length && base.toLowerCase() !== text.toLowerCase() ? text : accent
+    return { ...model, colors: { base, text: ink, accent: ink } }
+  }, [multi, model, format])
+  const slots = filamentPlan(proof)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const worker = useRef<Worker | null>(null)
@@ -82,7 +104,13 @@ export function ExportDialog({
     svg: 'A flat vector drawing with outlined lettering and the design palette.',
   }
   const { ext, mime } = formats[format]
-  const suffix = format === 'parts' ? '-parts' : format === 'flat' ? '-flat' : ''
+  const suffix = field
+    ? '-' + field.id + '-test'
+    : format === 'parts'
+      ? '-parts'
+      : format === 'flat'
+        ? '-flat'
+        : ''
   const filename = fileBase(card) + suffix + '.' + ext
   const blocked = print && issues.some((i) => i.level === 'error')
   useEffect(() => {
@@ -145,42 +173,66 @@ export function ExportDialog({
         </div>
         <Segmented
           label="Export type"
-          value={print ? 'print' : 'image'}
+          value={field ? 'test' : print ? 'print' : 'image'}
           items={[
             { id: 'print', label: '3D print' },
+            ...(fields.length ? [{ id: 'test', label: 'Test strip' }] : []),
             { id: 'image', label: 'Image' },
           ]}
           onChange={(id) => {
             if (!busy) {
               setError('')
-              setFormat(id === 'print' ? (multi ? '3mf' : 'stl') : 'png')
+              setTesting(id === 'test')
+              if (id !== 'test') setFormat(id === 'print' ? (multi ? '3mf' : 'stl') : 'png')
             }
           }}
         />
-        <div className="format-list" role="group" aria-label="File format">
-          {options.map((id) => {
-            const { icon: Icon, title } = formats[id]
-            return (
-              <button
-                key={id}
+        {field ? (
+          <div className="strip-proof">
+            <label className="field">
+              <span>Text to test</span>
+              <Select
+                label="Text to test"
                 disabled={busy}
-                className="format"
-                aria-pressed={format === id}
-                onClick={() => {
-                  setFormat(id)
-                  setError('')
-                }}
-              >
-                <Icon size={21} />
-                <span>
-                  <strong>{title}</strong>
-                  <small>{descriptions[id]}</small>
-                </span>
-                <i />
-              </button>
-            )
-          })}
-        </div>
+                value={field.id}
+                options={fields.map(({ id }) => ({ id, label: groupLabels[id] }))}
+                onChange={setSelected}
+              />
+            </label>
+            <div className="strip-art">
+              <Thumbnail card={proof} width={830} />
+            </div>
+            <p className="hint">
+              The {ext.toUpperCase()} keeps the exact letter size and depth. Use the same slicer
+              settings as the full card.
+            </p>
+          </div>
+        ) : (
+          <div className="format-list" role="group" aria-label="File format">
+            {options.map((id) => {
+              const { icon: Icon, title } = formats[id]
+              return (
+                <button
+                  key={id}
+                  disabled={busy}
+                  className="format"
+                  aria-pressed={format === id}
+                  onClick={() => {
+                    setFormat(id)
+                    setError('')
+                  }}
+                >
+                  <Icon size={21} />
+                  <span>
+                    <strong>{title}</strong>
+                    <small>{descriptions[id]}</small>
+                  </span>
+                  <i />
+                </button>
+              )
+            })}
+          </div>
+        )}
         {multi && (format === '3mf' || format === 'parts') && (
           <div className="slot-map">
             <h3>Filament slots</h3>
@@ -209,7 +261,7 @@ export function ExportDialog({
             </p>
           ))}
         {print && !blocked && composition.lettering.length > 0 && (
-          <TextWarning composition={composition} lineWidth={card.lineWidth} />
+          <TextWarning composition={composition} lineWidth={card.lineWidth} field={field} />
         )}
         {print && !blocked && (
           <DetailCheck

@@ -9,6 +9,7 @@ import { qrArt, qrDimensions } from './qr'
 import { contactRows, fitColumn, fitSideMark, nameBlock, type ColumnItem } from './layout'
 
 export type Issue = { level: 'error' | 'warning'; message: string }
+export type TextField = { id: Exclude<Group, 'qr' | 'logo'>; art: PrintModel['art'] }
 export type PlacedGroup = Bounds & {
   id: Group
   offset: Point
@@ -19,6 +20,7 @@ export type PlacedGroup = Bounds & {
 }
 export type Composition = {
   model: PrintModel
+  fields: TextField[]
   lettering: Shape[]
   groups: PlacedGroup[]
   issues: Issue[]
@@ -142,6 +144,7 @@ export function compose(card: Card): Composition {
   const relief = Math.min(card.relief, maxRelief(thickness))
   const art: PrintModel['art'] = { text: [], accent: [] }
   const typeShapes: Shape[] = []
+  const fields: TextField[] = []
   const model: PrintModel = {
     title,
     width,
@@ -177,14 +180,19 @@ export function compose(card: Card): Composition {
     const [dx, dy] = fitOffset(min, max, card.offsets[id] || [0, 0], innerRadius)
     groups.push({ ...b, x: b.x + dx, y: b.y + dy, id, min, max, innerRadius, offset: [dx, dy] })
     const parts: Bounds[] = []
+    const field: PrintModel['art'] = { text: [], accent: [] }
     for (const ink of ['text', 'accent'] as const) {
       const shapes = layers[ink]
       if (shapes) {
         const placed = dx || dy ? transform(shapes, dx, dy) : shapes
         art[ink].push(...placed)
-        if (ink === 'text' && id !== 'qr' && id !== 'logo') typeShapes.push(...placed)
+        field[ink] = placed
         if (!zone) parts.push(...placed.map((shape) => bounds([shape])))
       }
+    }
+    if (id !== 'qr' && id !== 'logo' && field.text.length) {
+      typeShapes.push(...field.text)
+      fields.push({ id, art: field })
     }
     inkBounds.set(id, zone ? [groups[groups.length - 1]] : parts)
   }
@@ -498,6 +506,7 @@ export function compose(card: Card): Composition {
   }
   return {
     model,
+    fields,
     lettering: typeShapes,
     groups,
     issues,

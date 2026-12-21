@@ -119,6 +119,36 @@ test('One-nozzle settings and STL export agree on the pause, including a differe
   await expect(result).toContainText('Pause before layer 8')
 })
 
+test('Test strips keep the exact outlines, depth and manual swap without editing the card', async ({
+  page,
+}) => {
+  await click(page, 'Print')
+  await click(page, 'Export test strip')
+  const dialog = page.getByRole('dialog')
+  await expect(button(page, 'Test strip')).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByText('Pause before layer 7')).toBeVisible()
+  const selection = dialog.getByRole('combobox', { name: 'Text to test' })
+  await expect(selection).toHaveValue('contacts')
+  await expect(dialog.getByText('alex-morgan-contacts-test.stl')).toBeVisible()
+  const contact = analyzeMesh(readStl(await download(page, 'stl')))
+  expect(contact.badEdges).toBe(0)
+  expect(contact.max.slice(0, 2)).toEqual([45, 18])
+  expect(contact.max[2]).toBeCloseTo(1.6)
+  await expect(button(page, 'Undo')).toBeDisabled()
+  await click(page, 'Export')
+  await click(page, 'Test strip')
+  await selection.selectOption('role')
+  const title = analyzeMesh(readStl(await download(page, 'stl')))
+  expect(title.max[1]).toBeLessThan(contact.max[1])
+  await click(page, 'Flush inlay')
+  await click(page, 'Export test strip')
+  await expect(dialog.locator('.pause-instructions')).toHaveCount(0)
+  const inlay = read3mf(await download(page, '3mf'))
+  expect(inlay.materials).toHaveLength(3)
+  await click(page, 'Export')
+  await expect(dialog.getByText('85 × 55 × 1.2 mm')).toBeVisible()
+})
+
 test('Batch estimates recalculate instantly per spool without editing the project', async ({
   page,
 }) => {

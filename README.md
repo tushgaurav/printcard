@@ -18,17 +18,17 @@ no account, no upload, no server.
 
 ## Highlights
 
-|                                |                                                                                                                         |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 🎨 **28 original templates**   | Four collections (Minimal, Geometric, Organic, Bold) across seven layouts. Switch freely; your details carry over.      |
-| 🧊 **Live 3D preview**         | Rotate, pinch and zoom a lit, tactile render of the actual relief, or switch to flat view and drag elements into place. |
-| 🖨️ **Three finishes**          | **Raised** artwork, **engraved** pockets, or flush **inlay**, in one color or up to three filaments.                    |
-| 📦 **Slicer-ready exports**    | Watertight STL, multicolor 3MF with named parts and extruders, or a ZIP with one STL per filament.                      |
-| 🔍 **Fine-detail check**       | Highlights strokes on the printable top layer that are thinner than your nozzle's line width before you print.          |
-| ✒️ **Real type, not textures** | Text is built from font outlines in ten typefaces, with multilingual shaping for Latin, Greek, Cyrillic and Vietnamese. |
-| 🖼️ **Bring your own logo**     | Import PNG, JPEG, WebP or SVG. It's traced into a single printable silhouette, or pick one of 15 built-in marks.        |
-| 🔳 **QR codes**                | Link to your website, a vCard or any text, sized in millimetres and kept scannable.                                     |
-| 💾 **Projects stay local**     | Cards autosave to your browser with undo/redo, and copies stay separate across tabs.                                    |
+|                             |                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **28 original templates**   | Four collections (Minimal, Geometric, Organic, Bold) across seven layouts. Switch freely; your details carry over.      |
+| **Live 3D preview**         | Rotate, pinch and zoom a lit, tactile render of the actual relief, or switch to flat view and drag elements into place. |
+| **Three finishes**          | **Raised** artwork, **engraved** pockets, or flush **inlay**, in one color or up to three filaments.                    |
+| **Slicer-ready exports**    | Watertight STL, multicolor 3MF with named parts and extruders, or a ZIP with one STL per filament.                      |
+| **Fine-detail check**       | Highlights strokes on the printable top layer that are thinner than your nozzle's line width before you print.          |
+| **Real type, not textures** | Text is built from font outlines in ten typefaces, with multilingual shaping for Latin, Greek, Cyrillic and Vietnamese. |
+| **Bring your own logo**     | Import PNG, JPEG, WebP or SVG. It's traced into a single printable silhouette, or pick one of 15 built-in marks.        |
+| **QR codes**                | Link to your website, a vCard or any text, sized in millimetres and kept scannable.                                     |
+| **Projects stay local**     | Cards autosave to your browser with undo/redo, and copies stay separate across tabs.                                    |
 
 ## How it works
 

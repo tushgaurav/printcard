@@ -33,6 +33,19 @@ test('History coalesces typing, splits separate gestures and discards stale redo
   assert.equal(reducer(s, { type: 'load', id: 'new', card: defaultCard }).previous.length, 0)
 })
 
+test('Pausing during a drag keeps one undo step until release or cancellation', () => {
+  const drag = (state: History, radius: number, at: number) =>
+    reducer(state, { type: 'edit', key: 'radius', patch: { radius }, at, dragging: true })
+  let state = drag(startHistory('example'), 5, 1)
+  state = drag(state, 7, 4000)
+  state = reducer(state, { type: 'endEdit' })
+  state = drag(state, 11, 4100)
+  assert.equal(state.previous.length, 2)
+  state = reducer(state, { type: 'undo' })
+  assert.equal(state.present.radius, 7)
+  assert.equal(reducer(state, { type: 'undo' }).present.radius, defaultCard.radius)
+})
+
 test('Project files round-trip outlines, placements, Unicode and optional fields', () => {
   const card: Card = {
     ...defaultCard,

@@ -26,6 +26,7 @@ import { clamp, fitOffset } from '../card/geometry'
 import type { Point } from '../print/model'
 import { pinchAnchor, zoomAround, type Anchor } from './gestures'
 import { type Composition, type PlacedGroup } from '../card/compose'
+import { alignDrag, type Guide } from './align'
 import { IconButton, Segmented } from '../components/Controls'
 import { initialView, fit, drawView, type Frame, type View } from './preview'
 import { studio } from './projection'
@@ -62,8 +63,11 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
   const [frame, setFrame] = useState<Frame>({ w: 0, h: 0 })
   const [view, setView] = useState(initialView)
   const [moving, setMoving] = useState(false)
+  const [guides, setGuides] = useState<Guide[]>()
   const [space, setSpace] = useState(false)
   const scale = fit(model, frame, flat).scale * view.zoom
+  const left = frame.w / 2 + view.x - (card.width / 2) * scale
+  const top = frame.h / 2 + view.y - (card.height / 2) * scale
   const zoomTo = (zoom: number) =>
     setView((v) => ({
       ...v,
@@ -143,6 +147,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
     const blur = () => {
       setSpace(false)
       setMoving(false)
+      setGuides(undefined)
       drag.current = undefined
       pinch.current = undefined
       touches.current.clear()
@@ -173,6 +178,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
         e.currentTarget.setPointerCapture(e.pointerId)
         if (points.size === 2) {
           drag.current = undefined
+          setGuides(undefined)
           pinch.current = { start: pinchAnchor(points, el.getBoundingClientRect()), view }
           setMoving(true)
         }
@@ -215,18 +221,12 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
       moved: false,
     }
   }
-  function moveGroup(group: PlacedGroup, x: number, y: number, key: string) {
+  function moveGroup(group: PlacedGroup, offset: Point, key: string) {
     const offsets = { ...card.offsets }
-    if (x === 0 && y === 0) {
+    if (offset.every((n) => Math.abs(n) < 1e-8)) {
       if (!offsets[group.id]) return
       delete offsets[group.id]
     } else {
-      const offset = fitOffset(
-        group.min,
-        group.max,
-        [Math.round(x * 10) / 10, Math.round(y * 10) / 10],
-        group.innerRadius,
-      )
       if (offsets[group.id]?.every((n, i) => n === offset[i])) return
       offsets[group.id] = offset
     }
@@ -249,7 +249,10 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
     const g = d.group
     if (g) {
       setMoving(true)
-      moveGroup(g, g.offset[0] + dx / scale, g.offset[1] + dy / scale, 'drag-' + g.id)
+      const tolerance = e.altKey ? 0 : Math.min(0.8, (e.pointerType === 'touch' ? 6 : 4) / scale)
+      const result = alignDrag(g, groups, card, [dx / scale, dy / scale], tolerance)
+      setGuides(result.guides)
+      moveGroup(g, result.offset, 'drag-' + g.id)
       return
     }
     setMoving(true)
@@ -280,6 +283,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
     }
     if (drag.current?.pointer !== e.pointerId) return
     drag.current = undefined
+    setGuides(undefined)
     setMoving(false)
   }
   function keyDown(e: KeyboardEvent<HTMLElement>) {
@@ -325,7 +329,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
         role="group"
         aria-label={
           flat
-            ? 'Flat view. Drag or use arrows to move elements by 1 mm. Hold Alt for 0.1 mm or Shift for 5 mm. Home resets a position.'
+            ? 'Flat view. Hold Alt while dragging to ignore guides. Arrow keys move elements by 1 mm, Alt by 0.1 mm or Shift by 5 mm. Home resets a position.'
             : '3D card. Drag or use arrow keys to rotate. Shift and drag to pan. Press Home to reset.'
         }
         tabIndex={0}
@@ -338,6 +342,23 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
         onDoubleClick={reset}
       >
         <canvas ref={canvas} aria-label={'Preview for ' + (card.name || card.title)} role="img" />
+        {flat &&
+          guides?.map(({ axis, at, from, to }) => {
+            const length = (to - from) * scale + 16
+            return (
+              <i
+                key={axis}
+                className="alignment-guide"
+                aria-hidden
+                style={{
+                  left: left + (axis === 0 ? at * scale : from * scale - 8),
+                  top: top + (axis === 1 ? at * scale : from * scale - 8),
+                  width: axis === 0 ? 1 : length,
+                  height: axis === 1 ? 1 : length,
+                }}
+              />
+            )
+          })}
         {flat &&
           groups.map((g) => (
             <button
@@ -354,8 +375,8 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
                   : 'May overlap another item.')
               }
               style={{
-                left: frame.w / 2 + view.x + (g.x - card.width / 2) * scale,
-                top: frame.h / 2 + view.y + (g.y - card.height / 2) * scale,
+                left: left + g.x * scale,
+                top: top + g.y * scale,
                 width: g.w * scale,
                 height: g.h * scale,
               }}
@@ -365,21 +386,22 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
                 if (axis) {
                   e.preventDefault()
                   const step = e.altKey ? 0.1 : e.shiftKey ? 5 : 1
-                  moveGroup(
-                    g,
-                    g.offset[0] + axis[0] * step,
-                    g.offset[1] + axis[1] * step,
-                    'nudge-' + g.id,
+                  const offset = fitOffset(
+                    g.min,
+                    g.max,
+                    [g.offset[0] + axis[0] * step, g.offset[1] + axis[1] * step],
+                    g.innerRadius,
                   )
+                  moveGroup(g, offset, 'nudge-' + g.id)
                 }
                 if (e.key === 'Home') {
                   e.preventDefault()
-                  moveGroup(g, 0, 0, 'center-' + g.id)
+                  moveGroup(g, [0, 0], 'center-' + g.id)
                 }
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation()
-                moveGroup(g, 0, 0, 'center-' + g.id)
+                moveGroup(g, [0, 0], 'center-' + g.id)
               }}
             >
               <span>
@@ -444,7 +466,7 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
           {flat ? (
             <>
               <Move size={15} />
-              Drag to position
+              {guides ? 'Alt to move freely' : 'Drag to position'}
             </>
           ) : space ? (
             <>

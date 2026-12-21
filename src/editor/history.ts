@@ -11,7 +11,7 @@ export type History = {
   edited: number
 }
 export type HistoryAction =
-  | { type: 'edit'; patch: Partial<Card>; key?: string; at: number }
+  | { type: 'edit'; patch: Partial<Card>; key?: string; at: number; dragging?: boolean }
   | { type: 'undo' | 'redo' | 'endEdit' }
   | { type: 'load'; id: string; card: Card }
   | { type: 'fork'; id: string; title: string }
@@ -55,7 +55,10 @@ export function reducer(state: History, action: HistoryAction): History {
         !(Object.keys(action.patch) as (keyof Card)[]).some((k) => present[k] !== action.patch[k])
       )
         return state
-      const merge = action.key && state.editKey === action.key && action.at - state.edited < 1200
+      const merge =
+        action.key &&
+        state.editKey === action.key &&
+        (action.dragging || action.at - state.edited < 1200)
       return {
         ...state,
         present: { ...present, ...action.patch },

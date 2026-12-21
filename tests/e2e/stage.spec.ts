@@ -49,19 +49,51 @@ test('Dragging, correcting overlaps, undo and precise placement share the same p
   await expect(button(page, 'Reset layout')).toHaveCount(0)
 })
 
-test('Flat view flags a logo over the pattern and clears the warning when the pattern is hidden', async ({page}) => {
+test('Flat view snaps to the card center, allows unrestricted Alt-drag, and hides guides on release', async ({
+  page,
+}) => {
+  await button(page, 'Flat view').click()
+  const logo = button(page, 'Move logo')
+  const from = await center(logo)
+  const card = await center(page.locator('.canvas-area'))
+  const guides = page.locator('.alignment-guide')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(card.x + 2, card.y - 2, { steps: 4 })
+  await expect(guides).toHaveCount(2)
+  const snapped = await center(logo)
+  expect(snapped.x).toBeCloseTo(card.x, 0)
+  expect(snapped.y).toBeCloseTo(card.y, 0)
+  await page.mouse.up()
+  await expect(guides).toHaveCount(0)
+  await button(page, 'Undo').click()
+  expect(await center(logo)).toEqual(from)
+  await page.keyboard.down('Alt')
+  await drag(page, logo, card.x + 3, card.y - 3)
+  await page.keyboard.up('Alt')
+  const free = await center(logo)
+  expect(free.x - snapped.x).toBeGreaterThan(1.5)
+  expect(snapped.y - free.y).toBeGreaterThan(1.5)
+  await page.reload()
+  await button(page, 'Flat view').click()
+  expect(await center(logo)).toEqual(free)
+})
+
+test('Flat view flags a logo over the pattern and clears the warning when the pattern is hidden', async ({
+  page,
+}) => {
   await button(page, 'Flat view').click()
   const logo = button(page, 'Move logo')
   const start = await center(logo)
-  await drag(page,logo,start.x + 440, start.y + 83)
-  await expect(logo).toHaveAttribute('data-conflict','pattern')
+  await drag(page, logo, start.x + 440, start.y + 83)
+  await expect(logo).toHaveAttribute('data-conflict', 'pattern')
   await expect(page.getByText(/overlap the pattern/)).toBeVisible()
   const custom = await center(logo)
-  await button(page,'Design').click()
-  await page.getByRole('switch',{name:'Template pattern'}).click()
-  await expect(logo).not.toHaveAttribute('data-conflict','pattern')
+  await button(page, 'Design').click()
+  await page.getByRole('switch', { name: 'Template pattern' }).click()
+  await expect(logo).not.toHaveAttribute('data-conflict', 'pattern')
   expect(await center(logo)).toEqual(custom)
-  await button(page,'Reset layout').click()
+  await button(page, 'Reset layout').click()
   expect(await center(logo)).toEqual(start)
 })
 
@@ -144,18 +176,26 @@ test.describe('Touch layout', () => {
     await expect(page.getByText('200%')).toBeVisible()
     await expect(button(page, 'Undo')).toBeDisabled()
     await button(page, 'Reset view').tap()
-    const logo = await center(button(page, 'Move logo'))
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ ...logo, id: 3 }],
-    })
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ ...logo, x: logo.x + 44, id: 3 }],
-    })
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const mark = button(page, 'Move logo')
+    const logo = await center(mark)
+    const role = await center(button(page, 'Move job title'))
+    async function moveLogo(x: number) {
+      const start = await center(mark)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ ...start, id: 3 }],
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ ...start, x, id: 3 }],
+      })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await moveLogo(logo.x + 32)
     await expect(button(page, 'Undo')).toBeEnabled()
-    expect((await center(button(page, 'Move logo'))).x).toBeCloseTo(logo.x + 44, 0)
+    expect((await center(mark)).x).toBeCloseTo(logo.x + 32, 0)
+    await moveLogo(role.x - 2)
+    expect((await center(mark)).x).toBeCloseTo(role.x, 0)
     await page.getByRole('button', { name: /^Reset( layout)?$/ }).tap()
     expect((await center(button(page, 'Move logo'))).x).toEqual(logo.x)
   })

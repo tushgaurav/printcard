@@ -12,11 +12,13 @@ function initial() {
 }
 export function useEditor(notify: (message: string) => void) {
   const revision = useRef<Revision | undefined>(undefined)
+  const dragging = useRef(false)
   const [history, dispatch] = useReducer(reducer, undefined, initial)
   const [saved, setSaved] = useState(true)
   const { present: card, id } = history
   const edit = useCallback<Edit>(
-    (patch, key) => dispatch({ type: 'edit', key, patch, at: Date.now() }),
+    (patch, key) =>
+      dispatch({ type: 'edit', key, patch, at: Date.now(), dragging: dragging.current }),
     [],
   )
   const undo = useCallback(() => dispatch({ type: 'undo' }), [])
@@ -54,12 +56,26 @@ export function useEditor(notify: (message: string) => void) {
       }
     }
     const endEdit = () => dispatch({ type: 'endEdit' })
+    const startPointer = () => {
+      if (!dragging.current) endEdit()
+      dragging.current = true
+    }
+    const endPointer = () => {
+      dragging.current = false
+      endEdit()
+    }
     window.addEventListener('keydown', keys)
-    window.addEventListener('pointerup', endEdit)
+    window.addEventListener('pointerdown', startPointer, true)
+    window.addEventListener('pointerup', endPointer)
+    window.addEventListener('pointercancel', endPointer)
+    window.addEventListener('blur', endPointer)
     window.addEventListener('focusout', endEdit)
     return () => {
       window.removeEventListener('keydown', keys)
-      window.removeEventListener('pointerup', endEdit)
+      window.removeEventListener('pointerdown', startPointer, true)
+      window.removeEventListener('pointerup', endPointer)
+      window.removeEventListener('pointercancel', endPointer)
+      window.removeEventListener('blur', endPointer)
       window.removeEventListener('focusout', endEdit)
     }
   }, [undo, redo])

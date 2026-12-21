@@ -393,6 +393,12 @@ strong {
 .canvas-area.flat:not(.panning):not(:active) {
   cursor: default;
 }
+.alignment-guide {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px #fff3;
+}
 .drag-target {
   position: absolute;
   cursor: move;

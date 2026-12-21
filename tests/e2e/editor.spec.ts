@@ -199,6 +199,34 @@ test('An older Cardform backup reopens and saves as an editable PrintCard file',
   })
 })
 
+test('Repeated imports reuse a numbered copy and preserve subsequent edits', async ({ page }) => {
+  const upload = page.locator('input[accept*="json"]')
+  const backup = {
+    name: 'studio.printcard.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: 'printcard',
+        version: 1,
+        card: { ...defaultCard, name: 'Evan West' },
+      }),
+    ),
+  }
+  await upload.setInputFiles(backup)
+  await expect(btn(page, 'Project menu, Untitled card 2')).toBeVisible()
+  await page.reload()
+  await upload.setInputFiles(backup)
+  await expect(page.getByRole('status')).toContainText('existing card')
+  await expect(btn(page, 'Project menu, Untitled card 2')).toBeVisible()
+  await input(page, 'Full name').fill('Kept my edits')
+  await upload.setInputFiles(backup)
+  await expect(btn(page, 'Project menu, Untitled card 3')).toBeVisible()
+  await projectMenu(page, 'My cards')
+  await expect(page.getByRole('dialog').locator('.open-project')).toHaveCount(3)
+  await btn(page, /^Untitled card 2 Kept my edits/).click()
+  await expect(input(page, 'Full name')).toHaveValue('Kept my edits')
+})
+
 test('Two tabs editing the same card keep both sets of changes', async ({ page, context }) => {
   const second = await context.newPage()
   await second.goto('./')

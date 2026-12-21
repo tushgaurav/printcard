@@ -52,6 +52,7 @@ export function ExportDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const worker = useRef<Worker | null>(null)
+  const active = useRef(true)
   const print = format !== 'svg' && format !== 'png' && format !== 'flat'
   const options: Format[] = print
     ? multi
@@ -78,19 +79,23 @@ export function ExportDialog({
   const suffix = format === 'parts' ? '-parts' : format === 'flat' ? '-flat' : ''
   const filename = fileBase(card) + suffix + '.' + ext
   const blocked = print && issues.some((i) => i.level === 'error')
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
       worker.current?.terminate()
-    },
-    [],
-  )
+    }
+  }, [])
   const fail = (message: string) => {
+    if (!active.current) return
     worker.current?.terminate()
     worker.current = null
     setBusy(false)
     setError(message)
   }
   const save = (blob: Blob) => {
+    // Canvas encoders can finish after Escape closes this particular dialog.
+    if (!active.current) return
     download(blob, filename)
     notify('Download started for ' + filename)
     onClose()

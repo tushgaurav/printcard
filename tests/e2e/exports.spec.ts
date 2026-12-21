@@ -132,6 +132,41 @@ test('Exported artwork is a physical-size vector and PNG is a studio rendering',
   expect(svg).not.toMatch(/<text|<image|<script|NaN/)
 })
 
+test('Closing a pending PNG export discards its result and leaves the next dialog open', async ({
+  page,
+}) => {
+  const downloads: string[] = []
+  page.on('download', (file) => downloads.push(file.suggestedFilename()))
+  await click(page, 'Export')
+  await click(page, 'Image')
+  // Hold the real canvas result so Escape reliably lands before its callback.
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      HTMLCanvasElement.prototype.toBlob = encode
+      encode.call(
+        this,
+        (blob) => {
+          document.addEventListener('finish-png', () => callback(blob), { once: true })
+          document.body.dataset.encoded = 'yes'
+        },
+        ...args,
+      )
+    }
+  })
+  await click(page, 'Download PNG')
+  await expect(page.locator('body')).toHaveAttribute('data-encoded', 'yes')
+  await page.keyboard.press('Escape')
+  await click(page, 'Print guide')
+  await page.evaluate(async () => {
+    document.dispatchEvent(new Event('finish-png'))
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+  })
+  await expect(page.getByRole('dialog', { name: 'Print guide' })).toBeVisible()
+  expect(downloads).toEqual([])
+})
+
 test('A flat PNG preserves the outline, QR and single-color relief without editor controls', async ({
   page,
 }) => {

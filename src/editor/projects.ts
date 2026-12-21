@@ -209,12 +209,16 @@ export function storeProject(id: string, card: Card, previous?: Revision): Revis
   return { id, data }
 }
 
+function numberedTitle(desired: string, index: number) {
+  const suffix = ' ' + index
+  return desired.slice(0, 80 - suffix.length).trimEnd() + suffix
+}
+
 export function availableTitle(desired: string, projects = savedProjects()) {
   const used = new Set(projects.map((p) => p.card.title.toLowerCase()))
   let title = desired.slice(0, 80)
   for (let i = 2; used.has(title.toLowerCase()); i++) {
-    const suffix = ' ' + i
-    title = desired.slice(0, 80 - suffix.length).trimEnd() + suffix
+    title = numberedTitle(desired, i)
   }
   return title
 }
@@ -230,11 +234,26 @@ export function copyTitle(card: Card) {
 /** Both sides have been decoded through cardSchema so property order and
  * defaults are canonical. Offset keys can be entered in any order. */
 export function matchProject(card: Card) {
+  const projects = savedProjects()
   const signature = (value: Card) =>
     JSON.stringify({
       ...decodeCard(value),
+      title: card.title,
       offsets: Object.entries(value.offsets).sort(([a], [b]) => a.localeCompare(b)),
     })
   const wanted = signature(card)
-  return savedProjects().find((p) => signature(p.card) === wanted)
+  const sameTitle = projects.filter((p) => p.card.title.toLowerCase() === card.title.toLowerCase())
+  if (!sameTitle.length) return
+  const exact = sameTitle.find((p) => p.card.title === card.title && signature(p.card) === wanted)
+  if (exact) return exact
+  // An earlier import may have needed a numbered name. Only reuse it if
+  // every design and contact field still matches the file.
+  return projects.find((p) => {
+    const index = Number(p.card.title.match(/ (\d+)$/)?.[1])
+    return (
+      index >= 2 &&
+      p.card.title === numberedTitle(card.title, index) &&
+      signature(p.card) === wanted
+    )
+  })
 }

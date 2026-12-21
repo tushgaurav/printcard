@@ -10,6 +10,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
 import { compose } from '../src/card/compose'
+import { testStrip } from '../src/card/testStrip'
+import { layerChange } from '../src/print/layers'
+import { inspectSlice } from '../src/print/sliced'
+import { checkLetters } from '../src/print/letterCoverage'
 import { qrPayload } from '../src/card/qr'
 import { defaultCard } from '../src/card/templates'
 import { loadFonts } from '../src/card/type'
@@ -60,6 +64,108 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
     })
   }
 
+  function slice(dir: string, input: string, colors: string[], generator: string, step = '0.2') {
+    const profile = join(dir, 'test-machine.json')
+    const filament = (v: string) => colors.map(() => v)
+    // Minimal standalone settings matching the tested K1 line widths.
+    writeFileSync(
+      profile,
+      JSON.stringify({
+        type: 'machine',
+        name: 'Generic 0.4 nozzle',
+        from: 'system',
+        version: '2.5.3',
+        instantiation: 'true',
+        printer_model: 'Generic',
+        nozzle_diameter: ['0.4'],
+        printable_area: ['0x0', '200x0', '200x200', '0x200'],
+        layer_height: step,
+        initial_layer_print_height: '0.2',
+        outer_wall_line_width: '0.42',
+        line_width: '0.42',
+        inner_wall_line_width: '0.45',
+        initial_layer_line_width: '0.5',
+        wall_generator: generator,
+        gap_fill_target: 'everywhere',
+        precise_outer_wall: '0',
+        only_one_wall_top: '1',
+        resolution: '0.012',
+        detect_thin_wall: '0',
+        enable_arc_fitting: '0',
+        before_layer_change_gcode: 'G92 E0',
+        layer_change_gcode: 'G92 E0',
+        filament_settings_id: filament('Generic PLA'),
+        filament_colour: colors,
+        filament_type: filament('PLA'),
+        filament_diameter: filament('1.75'),
+        filament_density: filament('1.24'),
+        filament_max_volumetric_speed: filament('12'),
+      }),
+    )
+    run(
+      dir,
+      '--load-settings',
+      profile,
+      '--arrange',
+      '1',
+      '--slice',
+      '0',
+      '--strict',
+      '--export-statistics',
+      '--outputdir',
+      dir,
+      input,
+    )
+    return {
+      gcode: readFileSync(join(dir, 'plate_1.gcode'), 'utf8'),
+      stats: JSON.parse(readFileSync(join(dir, 'plate_1.statistics.json'), 'utf8')).summary,
+    }
+  }
+
+  for (const generator of ['classic', 'arachne']) {
+    for (const strip of [false, true]) {
+      test(`Sliced ${strip ? 'contact strip' : 'card'} keeps lettering using ${generator} and agrees with the manual swap`, async () => {
+        await loadFonts(async (url) => Uint8Array.from(readFileSync('public' + url)).buffer)
+        const card = compose(defaultCard)
+        const model = strip
+          ? testStrip(
+              card.model,
+              card.fields.find((f) => f.id === 'contacts')!,
+            )
+          : card.model
+        const letters = strip ? model.art.text : card.lettering
+        const settings = { ...defaultCard, layerHeight: strip ? 0.16 : 0.2 }
+        const dir = mkdtempSync(join(tmpdir(), 'printcard-orca-'))
+        try {
+          const input = join(dir, 'proof.stl')
+          writeFileSync(input, await exportPrint(model, 'stl'))
+          const { gcode, stats } = slice(
+            dir,
+            input,
+            [model.colors.base],
+            generator,
+            String(settings.layerHeight),
+          )
+          const plan = layerChange(model, settings)!
+          const report = inspectSlice(gcode)
+          assert.equal(stats.layer_count, plan.total)
+          assert.equal(report.generator, generator)
+          assert.equal(report.baseZ, plan.baseZ)
+          assert.equal(report.layers[0].number, plan.before)
+          assert.equal(report.layers[0].z, plan.artworkZ)
+          assert.equal(report.layers.length, plan.artwork)
+          const check = checkLetters(report, [
+            { width: model.width, height: model.height, letters },
+          ])
+          assert.ok(check, 'sliced paths should line up with design')
+          for (const gaps of check.gaps) assert.deepEqual(gaps, [])
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      })
+    }
+  }
+
   for (const finish of ['raised', 'engraved', 'inlay'] as const)
     test(`${finish} 3MF: one object, named parts on their own extruders, manifold`, async () => {
       const dir = mkdtempSync(join(tmpdir(), 'printcard-orca-'))
@@ -107,51 +213,16 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
       const dir = mkdtempSync(join(tmpdir(), 'printcard-orca-'))
       try {
         const input = join(dir, 'qr.3mf')
-        const profile = join(dir, 'test-machine.json')
         writeFileSync(input, await exportPrint(model, '3mf'))
-        writeFileSync(
-          profile,
-          JSON.stringify({
-            type: 'machine',
-            name: 'Generic 0.4 nozzle',
-            from: 'system',
-            version: '2.5.3',
-            instantiation: 'true',
-            printer_model: 'Generic',
-            nozzle_diameter: ['0.4'],
-            printable_area: ['0x0', '200x0', '200x200', '0x200'],
-            layer_height: '0.2',
-            initial_layer_print_height: '0.2',
-            wall_generator: 'arachne',
-            before_layer_change_gcode: 'G92 E0',
-            layer_change_gcode: 'G92 E0',
-            filament_settings_id: Array(3).fill('Generic PLA'),
-            filament_colour: [model.colors.base, model.colors.text, model.colors.accent],
-            filament_type: Array(3).fill('PLA'),
-            filament_diameter: Array(3).fill('1.75'),
-            filament_density: Array(3).fill('1.24'),
-            filament_max_volumetric_speed: Array(3).fill('12'),
-          }),
-        )
-        run(
-          dir,
-          '--load-settings',
-          profile,
-          '--arrange',
-          '1',
-          '--slice',
-          '0',
-          '--strict',
-          '--export-statistics',
-          '--outputdir',
+        const { gcode, stats } = slice(
           dir,
           input,
+          [model.colors.base, model.colors.text, model.colors.accent],
+          'arachne',
         )
-        const stats = JSON.parse(readFileSync(join(dir, 'plate_1.statistics.json'), 'utf8')).summary
         assert.equal(stats.layer_count, 8)
         assert.equal(stats.filaments.length, 3)
         for (const filament of stats.filaments) assert.ok(filament.model.volume > 0)
-        const gcode = readFileSync(join(dir, 'plate_1.gcode'), 'utf8')
         assert.match(gcode, /^M83/m)
         for (const { size, payload } of readSlicedQr(gcode, model, qr)) {
           assert.equal(payload, qrPayload(card), `QR code at ${size} px`)

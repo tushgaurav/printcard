@@ -11,11 +11,27 @@ export function qrDimensions(card: Card) {
   return { max, side: clamp(card.qrSize ?? preferred, 14, max) }
 }
 
-export function qrPayload(card: Card): string {
+/** Empty is allowed in a vCard. A malformed link must never silently turn
+ * into an unrelated HTTPS destination when the card is printed. */
+export function websiteLink(card: Card): string | null {
+  const raw = card.contacts.find((c) => c.type === 'website')?.value.trim()
+  if (!raw) return ''
+  const link = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw.replace(/^\/\//, '')
+  const address = link.replace(/^https?:\/\//i, '')
+  if (!address || /^[/?#]|^[^/?#]+:\/\//.test(address) || /[\\\r\n\t]/.test(link)) return null
+  try {
+    const url = new URL(link)
+    if (!url.hostname || url.username || url.password || /^https?$/i.test(url.hostname)) return null
+    return link.replaceAll(' ', '%20')
+  } catch {
+    return null
+  }
+}
+
+export function qrPayload(card: Card, link = websiteLink(card)): string {
   if (card.qrMode === 'custom') return card.qrValue.trim()
+  if (link === null) return ''
   const field = (type: string) => card.contacts.find((c) => c.type === type)?.value.trim() ?? ''
-  const url = field('website')
-  const link = url && !/^https?:\/\//i.test(url) ? 'https://' + url : url
   if (card.qrMode === 'website') return link
   const name = card.name.trim() || card.company.trim()
   if (!name) return ''
@@ -47,11 +63,19 @@ export function qrPayload(card: Card): string {
 }
 
 export function qrArt(card: Card, side: number) {
-  const value = qrPayload(card)
+  const link = card.qrMode === 'custom' ? '' : websiteLink(card)
+  const value = qrPayload(card, link)
   const palette = paletteFor(card)
   const { base, accent, text } = palette
   const ink: Ink = contrast(base, text) >= contrast(base, accent) ? 'text' : 'accent'
   const runs: Shape = []
+  if (link === null)
+    return {
+      shapes: [],
+      ink,
+      module: 0,
+      error: 'Check the website in Contact details. Use an address like example.com.',
+    }
   if (!value) return { shapes: [], ink, module: 0 }
   let code
   try {

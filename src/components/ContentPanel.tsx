@@ -28,7 +28,7 @@ import {
 import { mark } from '../card/marks'
 import { contrast, luminance } from '../card/geometry'
 import { pathString } from '../card/svg'
-import { qrDimensions, qrPayload } from '../card/qr'
+import { qrDimensions, websiteLink } from '../card/qr'
 import { type Edit } from '../editor/history'
 import { ClosePanel, Modal, Panel, Select, Slider, Toggle } from './Controls'
 import { prepareLogo, LOGO_ACCEPT } from '../card/importLogo'
@@ -566,7 +566,10 @@ export function ContentPanel({
                 onChange={(e) => edit({ qrValue: e.target.value }, 'qrValue')}
               />
             ) : card.qrMode === 'website' ? (
-              <p className="hint url">{qrPayload(card) || 'Add a website in Contact details.'}</p>
+              <p className="hint url">
+                {(websiteLink(card) ?? 'Check the website address in Contact details.') ||
+                  'Add a website in Contact details.'}
+              </p>
             ) : null}
             <Slider
               label="Code size"

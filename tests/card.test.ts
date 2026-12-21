@@ -14,7 +14,7 @@ import {
 import { lettering, loadFonts } from '../src/card/type'
 import { bounds } from '../src/card/geometry'
 import { compose } from '../src/card/compose'
-import { qrPayload } from '../src/card/qr'
+import { qrPayload, websiteLink } from '../src/card/qr'
 import { makeSVG } from '../src/card/svg'
 import { checkDetails } from '../src/print/geometry'
 
@@ -157,6 +157,44 @@ test('QR targets follow the website, escape vCard fields and report missing data
   assert.ok(
     compose({ ...defaultCard, qr: true, contacts: [] }).issues.some((i) => i.level === 'error'),
   )
+})
+
+test('QR websites accept domain names and paths but never silently redirect malformed addresses', () => {
+  const site = (value: string): Card => ({
+    ...defaultCard,
+    qr: true,
+    contacts: [{ type: 'website', value }],
+  })
+  for (const value of [
+    'not a website',
+    'name@example.com',
+    'https://',
+    'https://http://example.com',
+    'http:/example.com',
+    'ftp://example.com',
+    'mailto:name@example.com',
+  ]) {
+    assert.equal(websiteLink(site(value)), null, value)
+    for (const qrMode of ['website', 'vcard'] as const) {
+      const result = compose({ ...site(value), qrMode })
+      assert.equal(result.module, 0)
+      assert.ok(result.issues.some((i) => i.level === 'error' && i.message.includes('website')))
+    }
+  }
+  assert.equal(qrPayload(site('//example.com')), 'https://example.com')
+  assert.equal(
+    qrPayload(site('example.com:8443/work?a=Hello world')),
+    'https://example.com:8443/work?a=Hello%20world',
+  )
+  assert.equal(qrPayload(site('http://例子.测试/')), 'http://例子.测试/')
+  const text = {
+    ...site('not a website'),
+    qrMode: 'custom' as const,
+    qrValue: 'mailto:hi@example.com',
+  }
+  assert.equal(qrPayload(text), text.qrValue)
+  assert.ok(compose(text).module)
+  assert.ok(compose({ ...site(''), qrMode: 'vcard' }).module)
 })
 
 test('Small contact type preserves printable dot islands without enlarging display type', () => {

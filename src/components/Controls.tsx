@@ -268,10 +268,13 @@ export function NumberInput({
   onChange,
 }: NumericProps) {
   const [draft, setDraft] = useState<string>()
+  const normalize = (n: number) => {
+    const v = clamp(n, min, max)
+    return +clamp(min + Math.round((v - min) / step) * step, min, max).toFixed(3)
+  }
   function finish() {
     if (draft !== undefined && draft.trim() !== '' && Number.isFinite(Number(draft))) {
-      const v = clamp(Number(draft), min, max)
-      onChange(+clamp(min + Math.round((v - min) / step) * step, min, max).toFixed(3))
+      onChange(normalize(Number(draft)))
     }
     setDraft(undefined)
   }
@@ -296,7 +299,7 @@ export function NumberInput({
             const start = draft && Number.isFinite(+draft) ? +draft : value
             const delta = arrowStep * (e.shiftKey ? 10 : 1)
             setDraft(undefined)
-            onChange(+clamp(start + delta * (e.key === 'ArrowUp' ? 1 : -1), min, max).toFixed(3))
+            onChange(normalize(start + delta * (e.key === 'ArrowUp' ? 1 : -1)))
           }
         }}
       />

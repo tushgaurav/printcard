@@ -18,6 +18,8 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'webkit', use: { browserName: 'webkit' } },
+    // Playwright's Firefox build does not emulate mobile viewports.
+    { name: 'firefox', use: { browserName: 'firefox' }, grepInvert: /Touch layout/ },
   ],
   webServer: process.env.PRINTCARD_URL
     ? undefined

@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
+import { readFile } from 'node:fs/promises'
+import { defaultCard } from '../../src/card/templates'
 
 const btn = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string' })
@@ -159,6 +161,42 @@ test('Reopening the same project file reuses it and invalid files leave the edit
   })
   await expect(page.getByRole('status')).toContainText('not a supported PrintCard project')
   await expect(input(page, 'Full name')).toHaveValue('Jamie Ortiz')
+})
+
+test('An older Cardform backup reopens and saves as an editable PrintCard file', async ({
+  page,
+}) => {
+  const card = {
+    ...defaultCard,
+    title: 'Work',
+    name: 'María León',
+    swapSides: true,
+    linkColors: undefined,
+    nameLines: undefined,
+  }
+  await page.locator('input[accept*="json"]').setInputFiles({
+    name: 'work.cardform.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'cardform', version: 1, card })),
+  })
+  await expect(input(page, 'Full name')).toHaveValue(card.name)
+  await page.reload()
+  await input(page, 'Job title').fill('Architect')
+  const pending = page.waitForEvent('download')
+  await projectMenu(page, 'Save project file')
+  const file = await pending
+  expect(file.suggestedFilename()).toBe('work.printcard.json')
+  expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toMatchObject({
+    format: 'printcard',
+    version: 1,
+    card: {
+      name: card.name,
+      role: 'Architect',
+      swapSides: true,
+      linkColors: false,
+      nameLines: 'auto',
+    },
+  })
 })
 
 test('Two tabs editing the same card keep both sets of changes', async ({ page, context }) => {

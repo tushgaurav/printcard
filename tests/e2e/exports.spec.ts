@@ -95,6 +95,10 @@ test('Batch estimates recalculate instantly per spool without editing the projec
     await field.press('Enter')
   }
   await expect(weight).toHaveText('7.41 g')
+  const cards = page.getByRole('spinbutton', { name: 'Cards' })
+  await cards.fill('5.2')
+  await cards.press('ArrowUp')
+  await expect(cards).toHaveValue('6')
   await update('Cards', '50')
   await expect(totals).toContainText('50 cards')
   await expect(length).toHaveText('124.23 m')
@@ -173,6 +177,16 @@ test('QR codes decode from the actual flat preview and invalid destinations bloc
   }
   await expect.poll(scan).toBe('https://morgan.design')
   const right = (await area.boundingBox())!.x
+  const website = page.getByRole('textbox', { name: 'Website', exact: true })
+  await website.fill('alex@example.com')
+  await expect(area).toHaveCount(0)
+  await click(page, 'Export')
+  await expect(
+    page.getByRole('dialog').getByText(/Check the website in Contact details/),
+  ).toBeVisible()
+  await expect(button(page, 'Download 3MF')).toBeDisabled()
+  await click(page, 'Close dialog')
+  await website.fill('morgan.design')
   await click(page, 'Design')
   await page.getByRole('switch', { name: 'Swap sides' }).click()
   await expect.poll(async () => (await area.boundingBox())!.x).toBeLessThan(right - 100)

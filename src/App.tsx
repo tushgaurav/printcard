@@ -125,6 +125,7 @@ export default function App() {
       {dialog === 'guide' && (
         <PrintGuide
           card={card}
+          model={composition.model}
           onClose={close}
           onSettings={() => {
             close()
@@ -133,7 +134,13 @@ export default function App() {
         />
       )}
       {dialog === 'export' && (
-        <ExportDialog composition={composition} card={card} notify={setMessage} onClose={close} />
+        <ExportDialog
+          composition={composition}
+          card={card}
+          edit={edit}
+          notify={setMessage}
+          onClose={close}
+        />
       )}
       {dialog === 'gallery' && (
         <TemplateGallery card={card} onClose={close} onChoose={choose} onKeepColors={keepColors} />

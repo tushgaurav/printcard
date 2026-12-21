@@ -1244,6 +1244,61 @@ input[type='range']::-moz-range-thumb {
   margin-top: -6px;
 }
 
+.manual-change .layer-inputs label {
+  min-width: 0;
+}
+.pause-instructions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--soft);
+  padding: 12px 14px;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.pause-instructions .layer-stack {
+  width: 48px;
+  height: auto;
+  flex: none;
+}
+.pause-instructions strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 610;
+}
+.pause-instructions span {
+  display: block;
+  margin-top: 3px;
+  color: #55585f;
+  font-size: 12.5px;
+}
+.manual-change .hint {
+  margin-top: -5px;
+}
+.manual-change .fit-layers {
+  text-align: left;
+  align-self: flex-start;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.manual-change.compact {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.manual-change.compact h3 {
+  font-size: 13px;
+  font-weight: 570;
+}
+.export-modal .manual-change.compact .notice {
+  margin-top: 0;
+}
+.guide .pause-instructions {
+  margin-block: 12px;
+}
+
 /* Overlays */
 .tooltip,
 .toast {

@@ -17,8 +17,11 @@ import { makeSVG } from '../card/svg'
 import type { Composition } from '../card/compose'
 import { download, fileBase } from '../editor/projects'
 import PrintWorker from '../editor/export.worker.ts?worker'
-import type { PrintFormat } from '../print/model'
-import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
+import type { PrintFormat, PrintModel } from '../print/model'
+import type { Edit } from '../editor/history'
+import { filamentPlan, filamentLabel } from '../print/materials'
+import { layerChange } from '../print/layers'
+import { ManualChange, PauseInstructions } from './LayerChange'
 import { flatHeight, PNG_WIDTH, previewPNG } from '../viewer/preview'
 import { ColorDots, SlotNumber } from './DesignPanel'
 import { DetailCheck, TextWarning } from './DetailCheck'
@@ -35,11 +38,13 @@ const formats: Record<Format, { icon: LucideIcon; title: string; ext: string; mi
 }
 export function ExportDialog({
   card,
+  edit,
   composition,
   onClose,
   notify,
 }: {
   card: Card
+  edit: Edit
   composition: Composition
   onClose: () => void
   notify: (msg: string) => void
@@ -47,7 +52,7 @@ export function ExportDialog({
   const { model, issues } = composition
   const multi = card.mode === 'multi'
   const slots = filamentPlan(model)
-  const swap = canSwap(model)
+  const swap = layerChange(model, card)
   const [format, setFormat] = useState<Format>(multi ? '3mf' : 'stl')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -65,10 +70,11 @@ export function ExportDialog({
     '3mf': multi
       ? 'One model with named parts. Confirm the filament slots in your slicer.'
       : 'One solid with dimensions and base color.',
-    stl: multi
-      ? swap
-        ? 'One solid. For two colors, change filament after the ' + card.thickness + ' mm base.'
-        : 'One solid with raised details. All colors merge.'
+    stl: swap?.artwork
+      ? 'One solid. For a second color, ' +
+        (swap.exact ? 'pause before layer ' : 'check the change near layer ') +
+        swap.before +
+        '.'
       : 'One solid for a single filament. Dimensions are in millimeters.',
     parts: 'An aligned part per color. Load the files together as one multipart object.',
     png: `A ${PNG_WIDTH} × 1500 image of your card in the studio view.`,
@@ -191,6 +197,9 @@ export function ExportDialog({
             </ol>
           </div>
         )}
+        {format === 'stl' && !blocked && (
+          <ManualChange compact model={model} card={card} edit={edit} />
+        )}
         {issues
           .filter((i) => print || i.level === 'error')
           .map((i) => (
@@ -237,13 +246,16 @@ export function ExportDialog({
 
 export function PrintGuide({
   card,
+  model,
   onClose,
   onSettings,
 }: {
   card: Card
+  model: PrintModel
   onClose: () => void
   onSettings: () => void
 }) {
+  const plan = layerChange(model, card)
   return (
     <Modal title="Print guide" className="guide" onClose={onClose}>
       <div className="modal-body">
@@ -280,18 +292,30 @@ export function PrintGuide({
             the base, text and accent to the right spools. If your slicer merges the parts, download
             separate STLs and import them together.
           </p>
+        </section>
+        <section>
+          <h3>Change color with one nozzle</h3>
           <p>
-            For a manual color swap, link text and accent colors in Design, choose Raised and
-            download the merged STL. Change filament after the {card.thickness} mm base, before the
-            first artwork layer.
+            Choose Raised and download the STL. All raised details use the second filament. In
+            Print, match the first layer and regular layer heights to your slicer.
           </p>
+          {plan && <PauseInstructions plan={plan} />}
+          {!!plan?.artwork && (
+            <p>
+              With {card.layerHeight} mm layers and a {card.firstLayerHeight} mm first layer, look
+              for the first raised details at Z {plan.artworkZ} mm. In OrcaSlicer Preview,
+              right-click that layer on the slider and add a pause. Re-slice and confirm the change
+              before printing. This assumes fixed layers and no raft.
+            </p>
+          )}
         </section>
         <section>
           <h3>Check the layers</h3>
           <p>
             Lay the smooth back on the build plate. Choose a layer height that divides the base and
             detail heights evenly. Check the sliced letters and icons for gaps. Try a finer nozzle
-            or larger type if strokes disappear.
+            or larger type if strokes disappear. In OrcaSlicer, try the Arachne wall generator and
+            inspect the lettering in Preview.
           </p>
           <p>
             Print one sample first. For a QR code, use high contrast and scan the sample before

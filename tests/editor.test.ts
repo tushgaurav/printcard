@@ -77,6 +77,8 @@ test('Project files round-trip outlines, placements, Unicode and optional fields
   delete prior.nameLines
   delete prior.linkColors
   delete prior.lineWidth
+  delete prior.layerHeight
+  delete prior.firstLayerHeight
   delete prior.strengthenText
   assert.deepEqual(decodeCard(prior), card)
 })
@@ -90,6 +92,8 @@ test('Project import rejects malformed files and unbounded geometry', () => {
     { title: ' ' },
     { name: 'a'.repeat(73) },
     { lineWidth: 0 },
+    { layerHeight: 0 },
+    { firstLayerHeight: 0.9 },
     { strengthenText: 'yes' },
     { template: 'missing' },
     { mode: 'single', finish: 'inlay' },

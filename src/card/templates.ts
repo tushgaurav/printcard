@@ -1,4 +1,5 @@
 import type { Shape, Point, PrintModel, Ink } from '../print/model'
+import { defaultLayers, type LayerSettings } from '../print/layers'
 
 export const fontNames = {
   sans: 'DM Sans',
@@ -320,7 +321,7 @@ export const groupLabels: Record<Group, string> = {
   qr: 'QR code',
 }
 export type Contact = { type: ContactId; value: string }
-export type Card = Omit<PrintModel, 'art'> & {
+export type Card = Omit<PrintModel, 'art'> & LayerSettings & {
   template: TemplateId
   name: string
   role: string
@@ -350,6 +351,7 @@ export type Card = Omit<PrintModel, 'art'> & {
   offsets: Partial<Record<Group, Point>>
 }
 export const defaultCard: Card = {
+  ...defaultLayers,
   template: 'contour',
   title: 'Untitled card',
   name: 'Alex Morgan',

@@ -39,6 +39,8 @@ const cardSchema = v.pipe(
     bodySize: numeric(60, 135),
     strengthenText: v.optional(v.boolean(), defaultCard.strengthenText),
     lineWidth: v.optional(numeric(0.1, 1), defaultCard.lineWidth),
+    layerHeight: v.optional(numeric(0.04, 0.6), defaultCard.layerHeight),
+    firstLayerHeight: v.optional(numeric(0.04, 0.6), defaultCard.firstLayerHeight),
     contactIcons: v.boolean(),
     logo: v.picklist([...keys(markNames), 'custom'] as const),
     logoEnabled: v.boolean(),

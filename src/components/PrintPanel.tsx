@@ -8,13 +8,14 @@ import { DetailCheck, TextWarning } from './DetailCheck'
 import { FilamentEstimate } from './FilamentEstimate'
 import type { PanelProps } from './ContentPanel'
 import type { Finish } from '../print/model'
-import { canSwap } from '../print/materials'
+import { ManualChange } from './LayerChange'
 
 const finishDetails: Record<Finish, string> = {
   raised:
-    'Artwork stands above the base. Link text and accent colors in Design for a two-color print.',
-  inlay: 'Artwork sits flush with the top surface. Each artwork layer uses multiple filaments.',
-  engraved: 'Artwork is cut into the surface. The recessed details catch light and shadow.',
+    'Artwork stands above the base. Link the text and accent in Design to preview two colors.',
+  inlay:
+    'A flush inlay needs multiple filaments in the same layer. Choose Raised for a single-nozzle color change.',
+  engraved: 'Artwork is cut into the base. Choose Raised to change filament above the base.',
 }
 
 export function PrintPanel({
@@ -53,15 +54,12 @@ export function PrintPanel({
           />
         </div>
         <p className="hint">
-          {canSwap(composition.model)
-            ? 'For a manual color change, switch filament after the ' +
-              card.thickness +
-              ' mm base and before the first artwork layer.'
-            : single && card.finish === 'raised'
-              ? 'Artwork stands above the card. The raised edges catch light and cast shadows.'
-              : finishDetails[card.finish]}
+          {single && card.finish === 'raised'
+            ? 'Artwork stands above the card. The raised edges catch light and cast shadows.'
+            : finishDetails[card.finish]}
         </p>
       </section>
+      <ManualChange card={card} edit={edit} model={composition.model} />
       <section className="section">
         <div className="row">
           <h2>Strengthen text</h2>
@@ -161,7 +159,8 @@ export function PrintPanel({
           unit="mm"
           min={0.6}
           max={4}
-          step={0.1}
+          step={0.01}
+          arrowStep={0.1}
           value={card.thickness}
           onChange={(thickness) => edit({ thickness }, 'thickness')}
         />
@@ -170,7 +169,8 @@ export function PrintPanel({
           unit="mm"
           min={0.1}
           max={reliefMax}
-          step={0.1}
+          step={0.01}
+          arrowStep={0.1}
           value={composition.model.relief}
           onChange={(relief) => edit({ relief }, 'relief')}
         />

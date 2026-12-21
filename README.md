@@ -67,6 +67,13 @@ npm run preview   # serve the production build locally
 The build uses relative paths, so you can host `dist/` from any static host, including a
 subdirectory. Serve the files over HTTP or HTTPS so the browser can load fonts and the print worker.
 
+### Portable and hosted packages
+
+Run `npm run package` to create both versions in `release/`.
+
+- Open `PrintCard.html` in a desktop browser to work offline. This file includes the fonts, renderer and print engine. Save a project backup before moving or renaming it, since local file storage varies between browsers.
+- Extract `printcard-site.zip` on a static web host. Keep the assets and type folders beside `index.html`.
+
 ## Editing a card
 
 - **Content** holds your contact details, logo and QR code. Use **Add field** for a company, location, social handle or custom line.

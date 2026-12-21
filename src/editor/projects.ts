@@ -97,12 +97,15 @@ export function decodeProject(data: string): Card {
 
 export function fileBase(card: Card) {
   const raw = card.title === 'Untitled card' ? card.name : card.title
+  const slug = raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/[^\p{Letter}\p{Mark}\p{Number}-]+/gu, '-')
   return (
-    raw
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{Letter}\p{Number}-]+/gu, '-')
+    Array.from(slug)
       .slice(0, 70)
+      .join('')
       .replace(/^-+|-+$/g, '') || 'printcard'
   )
 }

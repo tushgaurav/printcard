@@ -12,6 +12,7 @@ import {
 } from '../card/templates'
 import type { Filament } from '../print/materials'
 import { fontFiles } from '../card/type'
+import { cardAsset } from '../card/assets'
 import { luminance } from '../card/geometry'
 import { ClosePanel, Panel, Segmented, Select, Slider, Toggle } from './Controls'
 import type { PanelProps } from './ContentPanel'
@@ -438,8 +439,8 @@ export const fontStyles = (Object.keys(fontNames) as FontId[])
     (id) =>
       '@font-face{font-family:cf-' +
       id +
-      ';font-display:swap;src:url("./type/' +
-      fontFiles[id] +
-      '.woff") format("woff");}',
+      ';font-display:swap;src:url("' +
+      cardAsset('/type/' + fontFiles[id] + '.woff') +
+      '") format("woff");}',
   )
   .join('')

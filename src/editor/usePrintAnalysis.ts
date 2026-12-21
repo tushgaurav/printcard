@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { PrintModel, Shape } from '../print/model'
 import type { FilamentVolume } from '../print/materials'
+import PrintWorker from './export.worker.ts?worker'
 
 type Analysis = { highlights?: Shape[]; volumes?: FilamentVolume[]; error?: string }
 type Request = { format: 'detail'; width: number } | { format: 'volumes'; width?: never }
@@ -19,7 +20,7 @@ export function usePrintAnalysis(model: PrintModel, { format, width }: Request) 
     const timer = window.setTimeout(
       () => {
         try {
-          job = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+          job = new PrintWorker()
           job.onmessage = ({ data }: MessageEvent<Analysis>) => {
             setReport(data)
             job?.terminate()

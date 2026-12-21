@@ -16,6 +16,7 @@ import { totalThickness } from '../card/templates'
 import { makeSVG } from '../card/svg'
 import type { Composition } from '../card/compose'
 import { download, fileBase } from '../editor/projects'
+import PrintWorker from '../editor/export.worker.ts?worker'
 import type { PrintFormat } from '../print/model'
 import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
 import { flatHeight, PNG_WIDTH, previewPNG } from '../viewer/preview'
@@ -103,9 +104,7 @@ export function ExportDialog({
         return save(await previewPNG(model, format === 'flat'))
       if (format === 'svg')
         return save(new Blob([makeSVG({ ...model, mode: 'multi' })], { type: mime }))
-      const job = new Worker(new URL('../editor/export.worker.ts', import.meta.url), {
-        type: 'module',
-      })
+      const job = new PrintWorker()
       worker.current = job
       job.onmessage = ({ data }) => {
         if (data.error) fail(data.error)

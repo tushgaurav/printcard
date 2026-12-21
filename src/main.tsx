@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { loadFonts } from './card/type'
+import { cardAsset } from './card/assets'
 import App from './App'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/space-grotesk'
@@ -9,7 +10,7 @@ const root = createRoot(document.getElementById('root')!)
 function boot() {
   root.render(
     <div className="startup" role="status">
-      <img width="34" height="34" src="./printcard.svg" alt="Loading PrintCard" />
+      <img width="34" height="34" src={cardAsset('/printcard.svg')} alt="Loading PrintCard" />
     </div>,
   )
   loadFonts()

@@ -25,7 +25,7 @@ export default defineConfig({
     ? undefined
     : {
         command:
-          'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort --base /printcard/',
+          'npm run package && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort --base /printcard/',
         url: baseURL,
         timeout: 120_000,
       },

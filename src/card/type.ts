@@ -3,6 +3,7 @@ import type { Point, Ring, Shape } from '../print/model'
 import type { FontId } from './templates'
 import { bounds, clamp, rect, samePoint, signedArea, transform } from './geometry'
 import { systemLettering, reinforceMarks } from './systemType'
+import { cardAsset } from './assets'
 
 export const fontFiles = {
   sans: 'dm-sans-latin-700-normal',
@@ -27,7 +28,7 @@ let faces: Fonts
 let loading: Promise<void> | undefined
 export function loadFonts(
   read = async (url: string) => {
-    const response = await fetch('.' + url)
+    const response = await fetch(cardAsset(url))
     if (!response.ok) throw new Error('Could not load the card typefaces.')
     return response.arrayBuffer()
   },

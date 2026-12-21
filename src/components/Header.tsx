@@ -17,6 +17,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import type { Editor } from '../editor/useEditor'
+import { cardAsset } from '../card/assets'
 import { defaultCard, type Card } from '../card/templates'
 import {
   decodeProject,
@@ -54,7 +55,7 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
     <>
       <header className="app-header">
         <h1 className="branding" aria-label="PrintCard business card maker">
-          <img width={32} height={32} src="./printcard.svg" alt="" />
+          <img width={32} height={32} src={cardAsset('/printcard.svg')} alt="" />
           <span>PrintCard</span>
         </h1>
         <i className="divider" />

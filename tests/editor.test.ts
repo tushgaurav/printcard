@@ -71,6 +71,8 @@ test('Project files round-trip outlines, placements, Unicode and optional fields
     'files saved before the rename still open',
   )
   assert.equal(fileBase(card), 'mór-print-1')
+  assert.equal(fileBase({ ...defaultCard, name: 'Manon Noe\u0308l' }), 'manon-noël')
+  assert.equal(fileBase({ ...defaultCard, name: 'अदिति सिंह' }), 'अदिति-सिंह')
   const prior = { ...card } as Partial<Card>
   delete prior.nameLines
   delete prior.linkColors

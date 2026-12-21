@@ -3,7 +3,9 @@ import { exportPrint, setManifoldWasmUrl } from '../print/export'
 import { checkDetails, measureFilaments } from '../print/geometry'
 import type { PrintFormat, PrintModel } from '../print/model'
 
-setManifoldWasmUrl(wasmUrl)
+// The portable build embeds the binary at Manifold's own URL reference.
+// Passing it again through locateFile would bundle the same bytes twice.
+if (import.meta.env.MODE !== 'portable') setManifoldWasmUrl(wasmUrl)
 type Task = { model: PrintModel } & (
   { format: PrintFormat | 'volumes' } | { format: 'detail'; width: number }
 )

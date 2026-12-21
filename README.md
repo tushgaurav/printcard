@@ -74,6 +74,17 @@ Run `npm run package` to create both versions in `release/`.
 - Open `PrintCard.html` in a desktop browser to work offline. This file includes the fonts, renderer and print engine. Save a project backup before moving or renaming it, since local file storage varies between browsers.
 - Extract `printcard-site.zip` on a static web host. Keep the assets and type folders beside `index.html`.
 
+### Try a print workflow
+
+Use **Open project file** in the project menu to open a card from [examples](examples/).
+Try Contour for three colors, Monogram for engraving, Grove for flush inlay, Signal for
+a manual filament change, or Contact for a vCard QR code.
+
+To build the sample pack, install Chromium with `npx playwright install chromium`, then run
+`npm run package:samples`. This builds both editor packages and uses the offline editor to
+export `release/printcard-samples.zip` with editable projects, previews and print files.
+The script checks the exported meshes and decodes the contact QR from the flat PNG.
+
 ## Editing a card
 
 - **Content** holds your contact details, logo and QR code. Use **Add field** for a company, location, social handle or custom line.

@@ -1,18 +1,10 @@
 import { describe, test } from 'node:test'
-import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { unzipSync } from 'fflate'
 import { compose } from '../src/card/compose'
-import {
-  applyTemplate,
-  defaultCard,
-  templates,
-  totalThickness,
-  type Card,
-} from '../src/card/templates'
+import { applyTemplate, defaultCard, templates, type Card } from '../src/card/templates'
 import { loadFonts } from '../src/card/type'
 import { exportPrint } from '../src/print/export'
-import { analyzeMesh, read3mf, readStl } from '../src/print/inspect'
+import { checkPrintFile } from './checkPrintFile'
 import type { PrintFormat } from '../src/print/model'
 
 await loadFonts(async (url) => Uint8Array.from(await readFile('public' + url)).buffer)
@@ -20,26 +12,7 @@ await loadFonts(async (url) => Uint8Array.from(await readFile('public' + url)).b
 async function checkExport(card: Card, format: PrintFormat) {
   const { model } = compose(card)
   const bytes = await exportPrint(model, format)
-  const meshes =
-    format === '3mf'
-      ? read3mf(bytes).objects.flatMap((object) => (object.mesh ? [object.mesh] : []))
-      : format === 'stl'
-        ? [readStl(bytes)]
-        : Object.entries(unzipSync(bytes))
-            .filter(([name]) => name.endsWith('.stl'))
-            .map(([, data]) => readStl(data))
-  assert.ok(meshes.length > 0)
-  const reports = meshes.map((mesh) => analyzeMesh(mesh))
-  for (const report of reports) {
-    assert.equal(report.badEdges, 0)
-    assert.equal(report.degenerate, 0)
-    assert.ok(report.shellVolumes.every((volume) => volume > 0))
-  }
-  const size = [card.width, card.height, totalThickness(model)]
-  size.forEach((dimension, axis) => {
-    assert.ok(Math.abs(Math.min(...reports.map((r) => r.min[axis]))) < 0.001)
-    assert.ok(Math.abs(Math.max(...reports.map((r) => r.max[axis])) - dimension) < 0.001)
-  })
+  checkPrintFile(model, format, bytes)
 }
 
 // At five decimal places, two different float32 coordinates on this card

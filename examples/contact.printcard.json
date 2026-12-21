@@ -1,0 +1,43 @@
+{
+  "format": "printcard",
+  "version": 1,
+  "card": {
+    "title": "Contact",
+    "name": "Mika Chen",
+    "role": "Photographer",
+    "company": "",
+    "contacts": [
+      { "type": "email", "value": "mika@example.com" },
+      { "type": "phone", "value": "+1 415 555 0142" },
+      { "type": "website", "value": "example.com" }
+    ],
+    "font": "fraunces",
+    "bodyFont": "sans",
+    "nameSize": 100,
+    "nameLines": "auto",
+    "bodySize": 100,
+    "contactIcons": false,
+    "logo": "rays",
+    "logoEnabled": true,
+    "linkColors": false,
+    "keepColors": false,
+    "swapSides": false,
+    "logoInk": "accent",
+    "logoSize": 100,
+    "pattern": true,
+    "qr": true,
+    "qrSize": 34,
+    "qrMode": "vcard",
+    "qrValue": "",
+    "template": "dusk",
+    "offsets": {},
+    "width": 85,
+    "height": 55,
+    "radius": 3,
+    "thickness": 1.2,
+    "relief": 0.4,
+    "mode": "multi",
+    "finish": "raised",
+    "colors": { "base": "#f6e4ca", "accent": "#e1532c", "text": "#6b2121" }
+  }
+}

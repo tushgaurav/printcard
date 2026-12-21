@@ -1,0 +1,42 @@
+{
+  "format": "printcard",
+  "version": 1,
+  "card": {
+    "title": "Contour",
+    "name": "Alex Morgan",
+    "role": "Product Designer",
+    "company": "",
+    "contacts": [
+      { "type": "email", "value": "alex@example.com" },
+      { "type": "phone", "value": "+1 415 555 0142" },
+      { "type": "website", "value": "example.com" }
+    ],
+    "font": "sans",
+    "bodyFont": "sans",
+    "nameSize": 100,
+    "nameLines": "auto",
+    "bodySize": 100,
+    "contactIcons": true,
+    "logo": "asterisk",
+    "logoEnabled": true,
+    "linkColors": false,
+    "keepColors": false,
+    "swapSides": false,
+    "logoInk": "accent",
+    "logoSize": 100,
+    "pattern": true,
+    "qr": false,
+    "qrMode": "website",
+    "qrValue": "",
+    "template": "contour",
+    "offsets": {},
+    "width": 85,
+    "height": 55,
+    "radius": 3,
+    "thickness": 1.2,
+    "relief": 0.4,
+    "mode": "multi",
+    "finish": "raised",
+    "colors": { "base": "#242527", "accent": "#ff6024", "text": "#fbf9f1" }
+  }
+}

@@ -42,7 +42,7 @@ type HeaderProps = {
 function saveProject(card: Card) {
   download(
     new Blob([encodeProject(card)], { type: 'application/json' }),
-    fileBase(card) + '.cardform.json',
+    fileBase(card) + '.printcard.json',
   )
 }
 export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
@@ -53,9 +53,9 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
   return (
     <>
       <header className="app-header">
-        <h1 className="branding" aria-label="Cardform business card maker">
-          <img width={32} height={32} src="./cardform.svg" alt="" />
-          <span>Cardform</span>
+        <h1 className="branding" aria-label="PrintCard business card maker">
+          <img width={32} height={32} src="./printcard.svg" alt="" />
+          <span>PrintCard</span>
         </h1>
         <i className="divider" />
         <div className="project">
@@ -129,7 +129,7 @@ export function Header({ editor, exportCard, guide, notify }: HeaderProps) {
               e.target.value = ''
               if (!file) return
               try {
-                if (file.size > 1_000_000) throw new Error('Choose a Cardform project under 1 MB.')
+                if (file.size > 1_000_000) throw new Error('Choose a PrintCard project under 1 MB.')
                 const imported = decodeProject(await file.text())
                 const existing = matchProject(imported)
                 if (existing) {

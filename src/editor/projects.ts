@@ -76,7 +76,7 @@ export function decodeCard(raw: unknown): Card | null {
 }
 
 export function encodeProject(card: Card) {
-  return JSON.stringify({ format: 'cardform', version: 1, card })
+  return JSON.stringify({ format: 'printcard', version: 1, card })
 }
 
 export function decodeProject(data: string): Card {
@@ -84,12 +84,13 @@ export function decodeProject(data: string): Card {
   try {
     parsed = JSON.parse(data)
   } catch {
-    throw new Error('Choose a Cardform project saved as a .json file.')
+    throw new Error('Choose a PrintCard project saved as a .json file.')
   }
-  const card =
-    parsed?.format === 'cardform' && parsed?.version === 1 ? decodeCard(parsed.card) : null
+  // Files exported before the rename to PrintCard are tagged 'cardform'.
+  const format = parsed?.format === 'printcard' || parsed?.format === 'cardform'
+  const card = format && parsed?.version === 1 ? decodeCard(parsed.card) : null
   if (!card)
-    throw new Error('This file is not a supported Cardform project. Try another .json file.')
+    throw new Error('This file is not a supported PrintCard project. Try another .json file.')
   return card
 }
 
@@ -101,7 +102,7 @@ export function fileBase(card: Card) {
       .toLowerCase()
       .replace(/[^\p{Letter}\p{Number}-]+/gu, '-')
       .slice(0, 70)
-      .replace(/^-+|-+$/g, '') || 'cardform'
+      .replace(/^-+|-+$/g, '') || 'printcard'
   )
 }
 export function download(blob: Blob, filename: string) {
@@ -115,6 +116,8 @@ export function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+// These keys predate the rename to PrintCard; changing them would hide cards
+// already saved in people's browsers.
 export const projectKey = 'cardform.project.v1.'
 export const activeKey = 'cardform.current'
 export type Project = { id: string; card: Card; modified: number }

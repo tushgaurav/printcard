@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
 // Exercise the production bundles and worker under a static hosting subdirectory.
-const baseURL = process.env.CARDFORM_URL?.replace(/\/?$/, '/') || 'http://127.0.0.1:4173/cardform/'
+const baseURL =
+  process.env.PRINTCARD_URL?.replace(/\/?$/, '/') || 'http://127.0.0.1:4173/printcard/'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -18,11 +19,11 @@ export default defineConfig({
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'webkit', use: { browserName: 'webkit' } },
   ],
-  webServer: process.env.CARDFORM_URL
+  webServer: process.env.PRINTCARD_URL
     ? undefined
     : {
         command:
-          'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort --base /cardform/',
+          'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort --base /printcard/',
         url: baseURL,
         timeout: 120_000,
       },

@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="public/cardform.svg" width="64" height="64" alt="" />
+<img src="public/printcard.svg" width="64" height="64" alt="" />
 
-# Cardform
+# PrintCard
 
 **Design a business card in the browser. Print it in plastic.**
 
-Cardform turns your name, contact details and logo into a raised, engraved or inlaid
+PrintCard turns your name, contact details and logo into a raised, engraved or inlaid
 3D-printable card. You get print-ready STL and multicolor 3MF files straight from the page:
 no account, no upload, no server.
 
-<img src="docs/images/editor.png" alt="The Cardform editor showing a dark card with raised cream lettering and an orange contour pattern, rendered in 3D" width="100%" />
+<img src="docs/images/editor.png" alt="The PrintCard editor showing a dark card with raised cream lettering and an orange contour pattern, rendered in 3D" width="100%" />
 
 </div>
 

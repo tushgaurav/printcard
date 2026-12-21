@@ -128,7 +128,7 @@ test('Reopening the same project file reuses it and invalid files leave the edit
   const pending = page.waitForEvent('download')
   await projectMenu(page, 'Save project file')
   const file = await pending
-  expect(file.suggestedFilename()).toBe('jamie-ortiz.cardform.json')
+  expect(file.suggestedFilename()).toBe('jamie-ortiz.printcard.json')
   const upload = page.locator('input[accept*="json"]')
   await projectMenu(page, 'Duplicate card')
   await input(page, 'Full name').fill('A different card')
@@ -148,7 +148,7 @@ test('Reopening the same project file reuses it and invalid files leave the edit
     mimeType: 'application/json',
     buffer: Buffer.from('{"not":"a card"}'),
   })
-  await expect(page.getByRole('status')).toContainText('not a supported Cardform project')
+  await expect(page.getByRole('status')).toContainText('not a supported PrintCard project')
   await expect(input(page, 'Full name')).toHaveValue('Jamie Ortiz')
 })
 
@@ -186,5 +186,5 @@ test('Storage failures leave projects accessible in the tab and downloadable', a
   await expect(input(page, 'Full name')).toHaveValue('Offline studio')
   const pending = page.waitForEvent('download')
   await warning.click()
-  expect((await pending).suggestedFilename()).toBe('offline-studio.cardform.json')
+  expect((await pending).suggestedFilename()).toBe('offline-studio.printcard.json')
 })

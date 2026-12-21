@@ -52,6 +52,11 @@ test('Project files round-trip outlines, placements, Unicode and optional fields
     },
   }
   assert.deepEqual(decodeProject(encodeProject(card)), card)
+  assert.deepEqual(
+    decodeProject(JSON.stringify({ format: 'cardform', version: 1, card })),
+    card,
+    'files saved before the rename still open',
+  )
   assert.equal(fileBase(card), 'mór-print-1')
   const prior = { ...card } as Partial<Card>
   delete prior.nameLines
@@ -62,7 +67,7 @@ test('Project files round-trip outlines, placements, Unicode and optional fields
 test('Project import rejects malformed files and unbounded geometry', () => {
   assert.throws(() => decodeProject('{'))
   assert.throws(() =>
-    decodeProject(JSON.stringify({ version: 4, card: defaultCard, format: 'cardform' })),
+    decodeProject(JSON.stringify({ version: 4, card: defaultCard, format: 'printcard' })),
   )
   for (const patch of [
     { title: ' ' },

@@ -1,11 +1,11 @@
 import type { MeshData } from './geometry'
 
 /** Binary STL (little endian, millimetres). The header never starts with "solid". */
-export function writeStl(meshes: MeshData[], label = 'Cardform'): Uint8Array {
+export function writeStl(meshes: MeshData[], label = 'PrintCard'): Uint8Array {
   const triangles = meshes.reduce((n, m) => n + m.indices.length / 3, 0)
   const bytes = new Uint8Array(84 + triangles * 50)
   const view = new DataView(bytes.buffer)
-  const header = ('Cardform binary STL ' + label).replace(/[^\x20-\x7e]/g, '?').slice(0, 80)
+  const header = ('PrintCard binary STL ' + label).replace(/[^\x20-\x7e]/g, '?').slice(0, 80)
   for (let i = 0; i < header.length; i++) bytes[i] = header.charCodeAt(i)
   view.setUint32(80, triangles, true)
   let o = 84

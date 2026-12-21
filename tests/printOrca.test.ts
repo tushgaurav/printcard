@@ -53,7 +53,7 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
 
   for (const finish of ['raised', 'engraved', 'inlay'] as const)
     test(`${finish} 3MF: one object, named parts on their own extruders, manifold`, async () => {
-      const dir = mkdtempSync(join(tmpdir(), 'cardform-orca-'))
+      const dir = mkdtempSync(join(tmpdir(), 'printcard-orca-'))
       try {
         const input = join(dir, `${finish}.3mf`)
         writeFileSync(input, await exportPrint(model(finish), '3mf'))
@@ -78,7 +78,7 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
     })
 
   test('merged STL is manifold', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cardform-orca-'))
+    const dir = mkdtempSync(join(tmpdir(), 'printcard-orca-'))
     try {
       const input = join(dir, 'card.stl')
       writeFileSync(input, await exportPrint(model('raised'), 'stl'))

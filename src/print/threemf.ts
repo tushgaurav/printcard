@@ -56,7 +56,7 @@ export function write3mf(doc: ThreeMfDocument): Uint8Array {
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<model unit="millimeter" xml:lang="en-US" xmlns="${CORE}">`,
     `<metadata name="Title">${escape(title)}</metadata>`,
-    '<metadata name="Application">Cardform</metadata>',
+    '<metadata name="Application">PrintCard</metadata>',
     '<resources>',
     '<basematerials id="1">',
     ...doc.materials.map(

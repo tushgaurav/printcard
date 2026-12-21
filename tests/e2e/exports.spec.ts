@@ -90,6 +90,39 @@ test('Exported artwork is a physical-size vector and PNG is a studio rendering',
   expect(svg).not.toMatch(/<text|<image|<script|NaN/)
 })
 
+test('A flat PNG preserves the outline, QR and single-color relief without editor controls', async ({
+  page,
+}) => {
+  async function flatImage() {
+    await click(page, 'Export')
+    await click(page, 'Image')
+    await click(page, /^Flat PNG/)
+    await expect(page.getByText('alex-morgan-flat.png', { exact: true })).toBeVisible()
+    const image = PNG.sync.read(await download(page, 'png'))
+    expect([image.width, image.height]).toEqual([2000, 1294])
+    expect(image.data[3]).toBe(0)
+    expect(image.data.at(-1)).toBe(0)
+    return image
+  }
+  await page.getByRole('switch', { name: 'Show QR code' }).click()
+  const code = await flatImage()
+  expect(jsQR(new Uint8ClampedArray(code.data), code.width, code.height)?.data).toBe(
+    'https://morgan.design',
+  )
+  await page.getByRole('switch', { name: 'Show QR code' }).click()
+  await click(page, 'Print')
+  await click(page, 'Single color')
+  await click(page, 'Engraved')
+  const { data, width } = await flatImage()
+  // Sample the name. Without lighting, a monochrome plate has no visible text.
+  let highlights = 0
+  for (let y = 410; y < 565; y++)
+    for (let x = 150; x < 1060; x++) {
+      if (data[(y * width + x) * 4] > 80) highlights++
+    }
+  expect(highlights).toBeGreaterThan(500)
+})
+
 test('QR codes decode from the actual flat preview and invalid destinations block print export', async ({
   page,
 }) => {

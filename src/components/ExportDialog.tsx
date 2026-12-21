@@ -8,6 +8,7 @@ import {
   Info,
   LoaderCircle,
   PenTool,
+  RectangleHorizontal,
   type LucideIcon,
 } from 'lucide-react'
 import type { Card } from '../card/templates'
@@ -18,18 +19,19 @@ import { download, fileBase } from '../editor/projects'
 import type { PrintFormat } from '../print/model'
 import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
 import { luminance } from '../card/geometry'
-import { initialView, previewPNG } from '../viewer/preview'
+import { flatHeight, PNG_WIDTH, previewPNG } from '../viewer/preview'
 import { ColorDots } from './DesignPanel'
 import { DetailCheck } from './DetailCheck'
 import { Modal, Segmented } from './Controls'
 
-type Format = PrintFormat | 'png' | 'svg'
+type Format = PrintFormat | 'png' | 'flat' | 'svg'
 const formats: Record<Format, { icon: LucideIcon; title: string; ext: string; mime: string }> = {
   '3mf': { icon: Boxes, title: '3MF', ext: '3mf', mime: 'model/3mf' },
   stl: { icon: Box, title: 'STL', ext: 'stl', mime: 'model/stl' },
   parts: { icon: FileArchive, title: 'Separate STLs', ext: 'zip', mime: 'application/zip' },
   svg: { icon: PenTool, title: 'SVG artwork', ext: 'svg', mime: 'image/svg+xml' },
   png: { icon: Image, title: 'PNG preview', ext: 'png', mime: 'image/png' },
+  flat: { icon: RectangleHorizontal, title: 'Flat PNG', ext: 'png', mime: 'image/png' },
 }
 export function ExportDialog({
   card,
@@ -50,14 +52,14 @@ export function ExportDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const worker = useRef<Worker | null>(null)
-  const print = format !== 'svg' && format !== 'png'
+  const print = format !== 'svg' && format !== 'png' && format !== 'flat'
   const options: Format[] = print
     ? multi
       ? card.finish === 'inlay'
         ? ['3mf', 'parts']
         : ['3mf', 'parts', 'stl']
       : ['stl', '3mf']
-    : ['png', 'svg']
+    : ['png', 'flat', 'svg']
   const descriptions: Record<Format, string> = {
     '3mf': multi
       ? 'One model with named parts. Confirm the filament slots in your slicer.'
@@ -68,11 +70,13 @@ export function ExportDialog({
         : 'One solid with raised details. All colors merge.'
       : 'One solid for a single filament. Dimensions are in millimeters.',
     parts: 'An aligned part per color. Load the files together as one multipart object.',
-    png: 'A 2000 × 1500 image of your card in the studio view.',
+    png: `A ${PNG_WIDTH} × 1500 image of your card in the studio view.`,
+    flat: `A straight-on ${PNG_WIDTH} × ${flatHeight(model)} image with a transparent background.`,
     svg: 'A flat vector drawing with outlined lettering and the design palette.',
   }
   const { ext, mime } = formats[format]
-  const filename = fileBase(card) + (format === 'parts' ? '-parts' : '') + '.' + ext
+  const suffix = format === 'parts' ? '-parts' : format === 'flat' ? '-flat' : ''
+  const filename = fileBase(card) + suffix + '.' + ext
   const blocked = print && issues.some((i) => i.level === 'error')
   useEffect(
     () => () => {
@@ -96,7 +100,8 @@ export function ExportDialog({
     setBusy(true)
     setError('')
     try {
-      if (format === 'png') return save(await previewPNG(model, false, initialView))
+      if (format === 'png' || format === 'flat')
+        return save(await previewPNG(model, format === 'flat'))
       if (format === 'svg')
         return save(new Blob([makeSVG({ ...model, mode: 'multi' })], { type: mime }))
       const job = new Worker(new URL('../editor/export.worker.ts', import.meta.url), {

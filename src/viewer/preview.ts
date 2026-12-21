@@ -1,6 +1,6 @@
 import type { PrintModel } from '../print/model'
 import { makeCanvas, renderCard, renderFlat } from './render'
-import { cameraProjection, studio, type Camera } from './projection'
+import { cameraProjection, straight, studio, type Camera } from './projection'
 
 export interface View {
   camera: Camera
@@ -74,29 +74,31 @@ export function drawView(
   if (flat) {
     ctx.clearRect(0, 0, width, height)
     if (model.mode === 'multi') renderFlat(ctx, model, surface)
-    else renderCard(ctx, model, surface, { pitch: 0, yaw: 0, roll: 0 }, ink, quality)
+    else renderCard(ctx, model, surface, straight, ink, quality)
   } else renderCard(ctx, model, surface, view.camera, ink, quality)
 }
 
-export async function previewPNG(model: PrintModel, flat: boolean, view: View) {
-  const width = 2000,
-    height = 1500
+export const PNG_WIDTH = 2000
+export const flatHeight = (model: PrintModel) =>
+  Math.round((PNG_WIDTH * model.height) / model.width)
+
+export async function previewPNG(model: PrintModel, flat: boolean) {
+  const width = PNG_WIDTH,
+    height = flat ? flatHeight(model) : 1500
   const canvas = makeCanvas(width, height)
   const ctx = canvas.getContext('2d')!
   if (flat) {
-    canvas.height = Math.round((width * model.height) / model.width)
-    renderFlat(
-      ctx,
-      model,
-      {
-        width,
-        height: canvas.height,
-        cx: width / 2,
-        cy: canvas.height / 2,
-        scale: width / model.width,
-      },
-      true,
-    )
+    const scale = width / model.width
+    const surface = { width, height, cx: width / 2, cy: height / 2, scale }
+    if (model.mode === 'multi') renderFlat(ctx, model, surface)
+    else {
+      // Monochrome lettering needs relief lighting. Clip the studio shadow
+      // at the card perimeter, leaving just the rounded cutout.
+      ctx.beginPath()
+      ctx.roundRect(0, 0, width, height, model.radius * scale)
+      ctx.clip()
+      renderCard(ctx, model, surface, straight, makeCanvas(1, 1))
+    }
   } else {
     const sizing = fit(model, { w: width, h: height }, false)
     renderCard(
@@ -109,7 +111,7 @@ export async function previewPNG(model: PrintModel, flat: boolean, view: View) {
         cy: height / 2 + sizing.dy * sizing.scale,
         scale: sizing.scale,
       },
-      view.camera,
+      studio,
       makeCanvas(1, 1),
     )
     ctx.globalCompositeOperation = 'destination-over'

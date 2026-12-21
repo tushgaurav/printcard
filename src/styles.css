@@ -2527,6 +2527,31 @@ input[type='range']::-moz-range-thumb {
   .modal {
     max-height: 96dvh;
   }
+  .modal-header {
+    padding-block: 12px 9px;
+  }
+  .modal-footer {
+    padding-block: 9px;
+  }
+  .export-modal {
+    width: min(620px, 94vw);
+  }
+  .export-modal .modal-body {
+    padding-bottom: 12px;
+  }
+  .export-summary {
+    margin-bottom: 10px;
+  }
+  .format-list {
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .format {
+    padding: 7px 12px;
+  }
+  .format small {
+    margin-top: 1px;
+  }
   .gallery-filters {
     flex-direction: row;
   }

@@ -31,15 +31,9 @@ function paintArt(
   }
 }
 
-export function renderFlat(
-  ctx: Context,
-  model: PrintModel,
-  surface: Surface,
-  monochromeInk = false,
-) {
-  const { width, height, radius, art } = model
+export function renderFlat(ctx: Context, model: PrintModel, surface: Surface) {
+  const { width, height, radius, art, colors } = model
   const p = cameraProjection(straight, width, height, surface.scale, surface.cx, surface.cy)
-  const colors = monochromeInk ? inks(model) : model.colors
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(

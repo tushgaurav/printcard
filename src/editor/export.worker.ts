@@ -1,12 +1,18 @@
 import wasmUrl from 'manifold-3d/manifold.wasm?url'
 import { exportPrint, setManifoldWasmUrl } from '../print/export'
-import { checkDetails } from '../print/geometry'
+import { checkDetails, measureFilaments } from '../print/geometry'
 import type { PrintFormat, PrintModel } from '../print/model'
 
 setManifoldWasmUrl(wasmUrl)
-type Task = { model: PrintModel } & ({ format: PrintFormat } | { format: 'detail'; width: number })
+type Task = { model: PrintModel } & (
+  { format: PrintFormat | 'volumes' } | { format: 'detail'; width: number }
+)
 self.onmessage = async ({ data }: MessageEvent<Task>) => {
   try {
+    if (data.format === 'volumes') {
+      self.postMessage({ volumes: await measureFilaments(data.model) })
+      return
+    }
     if (data.format === 'detail') {
       self.postMessage({ highlights: await checkDetails(data.model, data.width) })
       return

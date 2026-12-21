@@ -74,6 +74,44 @@ test('3MF, grouped STL and merged STL downloads reflect real colors, depths and 
   await expect(button(page, /^Set accent color, #ff6024/i)).toBeVisible()
 })
 
+test('Batch estimates recalculate instantly per spool without editing the project', async ({
+  page,
+}) => {
+  const estimate = async (count: number) => {
+    await click(page, 'Print')
+    await click(page, 'Estimate filament')
+    const table = page.getByRole('table', { name: 'Estimated filament by slot' })
+    await expect(table).toHaveAttribute('aria-busy', 'false')
+    await expect(table.locator('tbody tr')).toHaveCount(count)
+    return table
+  }
+  const table = await estimate(3)
+  const totals = table.locator('tfoot')
+  const length = totals.locator('td').first()
+  const weight = totals.locator('td').last()
+  const update = async (name: string, value: string) => {
+    const field = page.getByRole('spinbutton', { name })
+    await field.fill(value)
+    await field.press('Enter')
+  }
+  await expect(weight).toHaveText('7.41 g')
+  await update('Cards', '50')
+  await expect(totals).toContainText('50 cards')
+  await expect(length).toHaveText('124.23 m')
+  await update('Filament density', '1')
+  await expect(weight).toHaveText('298.81 g')
+  await update('Filament diameter', '3.5')
+  await expect(length).toHaveText('31.06 m')
+  await click(page, 'Done')
+  await expect(button(page, 'Undo')).toBeDisabled()
+  await click(page, 'Design')
+  await page.getByRole('switch', { name: 'Link text and accent colors' }).click()
+  await expect(await estimate(2)).toContainText('Text + Accent')
+  await click(page, 'Done')
+  await click(page, 'Single color')
+  await expect(await estimate(1)).toContainText('Whole card')
+})
+
 test('Exported artwork is a physical-size vector and PNG is a studio rendering', async ({
   page,
 }) => {

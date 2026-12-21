@@ -18,9 +18,8 @@ import type { Composition } from '../card/compose'
 import { download, fileBase } from '../editor/projects'
 import type { PrintFormat } from '../print/model'
 import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
-import { luminance } from '../card/geometry'
 import { flatHeight, PNG_WIDTH, previewPNG } from '../viewer/preview'
-import { ColorDots } from './DesignPanel'
+import { ColorDots, SlotNumber } from './DesignPanel'
 import { DetailCheck } from './DetailCheck'
 import { Modal, Segmented } from './Controls'
 
@@ -178,15 +177,7 @@ export function ExportDialog({
             <ol>
               {slots.map((slot) => (
                 <li key={slot.index}>
-                  <span
-                    className="slot-number"
-                    style={{
-                      backgroundColor: slot.color,
-                      color: luminance(slot.color) > 0.17 ? '#101010' : 'white',
-                    }}
-                  >
-                    {slot.index}
-                  </span>
+                  <SlotNumber slot={slot} />
                   <div>
                     {filamentLabel(slot)}
                     <small>{slot.color.toUpperCase()}</small>

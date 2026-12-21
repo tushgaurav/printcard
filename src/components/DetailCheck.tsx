@@ -1,45 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, LoaderCircle, Minus, Plus, ScanLine } from 'lucide-react'
 import { pathString } from '../card/svg'
 import { clamp } from '../card/geometry'
-import type { PrintModel, Shape } from '../print/model'
+import type { PrintModel } from '../print/model'
+import { usePrintAnalysis } from '../editor/usePrintAnalysis'
 import { IconButton, Modal, NumberInput } from './Controls'
-
-type Report = { highlights: Shape[]; error?: never } | { error: string; highlights?: never }
-
-function useReport(model: PrintModel, width: number) {
-  const [report, setReport] = useState<Report>()
-  useEffect(() => {
-    setReport(undefined)
-    let job: Worker | undefined
-    const fail = () =>
-      setReport({ error: 'Could not check the top layer. Try reloading the page.' })
-    const timer = window.setTimeout(() => {
-      try {
-        job = new Worker(new URL('../editor/export.worker.ts', import.meta.url), { type: 'module' })
-        job.onmessage = ({ data }: MessageEvent<Report>) => {
-          setReport(data)
-          job?.terminate()
-        }
-        job.onerror = fail
-        job.postMessage({ model, format: 'detail', width })
-      } catch {
-        fail()
-      }
-    }, 80)
-    return () => {
-      window.clearTimeout(timer)
-      job?.terminate()
-    }
-  }, [model, width])
-  return report
-}
 
 function CheckDialog({ model, onClose }: { model: PrintModel; onClose: () => void }) {
   const [width, setWidth] = useState(0.3)
   const [zoom, setZoom] = useState(1)
   const [show, setShow] = useState(true)
-  const report = useReport(model, width)
+  const report = usePrintAnalysis(model, { format: 'detail', width })
   const clip = useId()
   const pane = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)

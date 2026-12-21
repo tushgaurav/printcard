@@ -2,7 +2,14 @@ import type { CrossSection, Manifold, Vec2 } from 'manifold-3d'
 import type { Ink, PrintModel, Shape } from './model'
 import { Arena, loadManifold, type Wasm } from './manifold'
 import { INKS, normalizeColor, PrintExportError, validateModel } from './validate'
-import { filamentPlan, ROLE_NAMES, ROLES, type Filament, type Role } from './materials'
+import {
+  filamentPlan,
+  ROLE_NAMES,
+  ROLES,
+  type Filament,
+  type FilamentVolume,
+  type Role,
+} from './materials'
 
 /**
  * Noise tolerance in mm. Art is closed (grow, shrink) then opened (shrink, grow) by this radius:
@@ -59,14 +66,23 @@ interface Layer {
 
 type Region = CrossSection | null
 
-export async function buildGeometry(model: PrintModel, grouping: Grouping): Promise<PrintGeometry> {
+async function withBuilder<T>(model: PrintModel, read: (builder: Builder) => T) {
   const wasm = await loadManifold()
   const arena = new Arena()
   try {
-    return new Builder(wasm, arena, model).build(grouping)
+    return read(new Builder(wasm, arena, model))
   } finally {
     arena.dispose()
   }
+}
+
+export function buildGeometry(model: PrintModel, grouping: Grouping): Promise<PrintGeometry> {
+  return withBuilder(model, (builder) => builder.build(grouping))
+}
+
+export async function measureFilaments(model: PrintModel): Promise<FilamentVolume[]> {
+  validateModel(model, '3mf')
+  return withBuilder(model, (builder) => builder.volumes())
 }
 
 /** Estimate where a line of constant width can't fit on the top layer.
@@ -145,6 +161,23 @@ class Builder {
     return Object.fromEntries(
       INKS.map((ink) => [ink, this.artRegion(this.model.art?.[ink] ?? [])]),
     ) as Record<Ink, Region>
+  }
+
+  /** Integrate the actual 3MF cross sections without triangulating the solids.
+   * Each slab has constant area and roles are already disjoint. */
+  volumes(): FilamentVolume[] {
+    const inks = this.inkRegions()
+    const layers =
+      this.model.mode === 'single'
+        ? { base: this.monoLayers(inks), text: [], accent: [] }
+        : this.multiLayers(inks)
+    const present = ROLES.filter((role) => layers[role].length > 0)
+    return filamentPlan(this.model, present).map((slot) => ({
+      ...slot,
+      volume: slot.roles
+        .flatMap((role) => layers[role])
+        .reduce((sum, { region, z0, z1 }) => sum + region.area() * (z1 - z0), 0),
+    }))
   }
 
   /** At the top of an engraving only the material between cuts prints.

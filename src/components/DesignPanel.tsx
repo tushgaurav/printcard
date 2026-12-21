@@ -10,6 +10,7 @@ import {
   type FontId,
   type Palette,
 } from '../card/templates'
+import type { Filament } from '../print/materials'
 import { fontFiles } from '../card/type'
 import { luminance } from '../card/geometry'
 import { ClosePanel, Panel, Segmented, Select, Slider, Toggle } from './Controls'
@@ -53,6 +54,20 @@ const swatches = [
   '#41239c',
   '#36174d',
 ]
+
+export function SlotNumber({ slot }: { slot: Filament }) {
+  return (
+    <span
+      className="slot-number"
+      style={{
+        backgroundColor: slot.color,
+        color: luminance(slot.color) > 0.18 ? 'black' : 'white',
+      }}
+    >
+      {slot.index}
+    </span>
+  )
+}
 
 export function ColorDots({
   colors,

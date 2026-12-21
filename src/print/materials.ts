@@ -12,6 +12,15 @@ export interface Filament {
   roles: Role[]
 }
 
+/** Solid volume in cubic millimeters, before slicer-specific adjustments. */
+export type FilamentVolume = Filament & { volume: number }
+
+export function filamentUsage(volume: number, cards: number, diameter: number, density: number) {
+  const cubicCm = (volume * cards) / 1000
+  const area = Math.PI * (diameter / 2) ** 2
+  return { grams: cubicCm * density, meters: cubicCm / area }
+}
+
 /** Setup and export assign slots in the same order. At export time the
  * geometry kernel can omit additional parts that vanished during cleanup. */
 export function filamentPlan(

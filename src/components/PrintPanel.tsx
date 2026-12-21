@@ -5,6 +5,7 @@ import type { Composition } from '../card/compose'
 import { NumberInput, Segmented, Select, Slider } from './Controls'
 import { PrintMode } from './DesignPanel'
 import { DetailCheck } from './DetailCheck'
+import { FilamentEstimate } from './FilamentEstimate'
 import type { PanelProps } from './ContentPanel'
 import type { Finish } from '../print/model'
 import { canSwap } from '../print/materials'
@@ -165,6 +166,7 @@ export function PrintPanel({
           starting the print.
         </p>
         <DetailCheck model={composition.model} />
+        <FilamentEstimate model={composition.model} />
         <button className="text-button" onClick={onGuide}>
           <BookOpen size={16} />
           Print guide

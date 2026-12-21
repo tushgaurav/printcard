@@ -1674,6 +1674,79 @@ input[type='range']::-moz-range-thumb {
 .export-modal .check-details {
   margin-top: 14px;
 }
+.estimate-inputs {
+  display: grid;
+  grid-template-columns: 0.68fr 1fr 1.08fr;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.estimate-inputs label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 510;
+}
+.estimate-inputs .number-input {
+  width: 100%;
+  height: 36px;
+}
+.estimate-table th div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.estimate-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.estimate-table :is(th, td) {
+  padding: 11px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.estimate-table th {
+  font-weight: 510;
+}
+.estimate-table th:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.estimate-table thead th {
+  font-size: 12px;
+  padding-top: 0;
+  color: var(--subtle);
+}
+.estimate-table tfoot :is(th, td) {
+  padding: 15px 0 20px;
+  border: 0;
+  font-weight: 640;
+}
+.estimate-modal .error-text {
+  margin-bottom: 16px;
+}
+@media (max-width: 405px) {
+  .estimate-inputs {
+    gap: 7px;
+    grid-template-columns: 0.67fr 1fr 1.12fr;
+  }
+  .estimate-inputs .number-input {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .estimate-inputs .number-input span {
+    font-size: 10px;
+  }
+  .estimate-table {
+    font-size: 12px;
+  }
+  .estimate-table th div {
+    gap: 5px;
+  }
+}
 @media (max-width: 400px) {
   .detail-toolbar label,
   .detail-results p {

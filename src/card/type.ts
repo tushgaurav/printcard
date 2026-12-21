@@ -133,6 +133,16 @@ const fineStroke: Partial<Record<FontId, number>> = {
   lora: 0.035,
 }
 
+// At contact sizes, small arches (m, n) and bowls (d, b) can split into
+// separate strokes in the slicer. These gains are in mm per side. Cap them
+// relative to the em so even small text keeps its interior spaces open.
+function strokeGain(face: TextStyle['face'], size: number) {
+  if (face === 'mono') return clamp((0.37 - size * 0.08) / 2, 0, size * 0.012)
+  if (face === 'detail') return clamp((0.334 - size * 0.084) / 2, 0, size * 0.008)
+  const stroke = fineStroke[face]
+  return stroke ? clamp((0.39 - size * stroke) / 2, 0, Math.min(0.147, size * 0.021)) : 0
+}
+
 function reinforce(shape: Shape, distance: number) {
   const areas = shape.map(signedArea)
   const outer = Math.sign(areas.reduce((a, b) => (Math.abs(a) > Math.abs(b) ? a : b)))
@@ -218,8 +228,7 @@ export function lettering(
   const box = bounds(shapes)
   const size = Math.min(style.size, style.width / box.w)
   const anchor = style.align === 'center' ? 0.5 : style.align === 'right' ? 1 : 0
-  const weight =
-    serif && !system ? clamp((0.39 - size * serif) / 2, 0, Math.min(0.147, size * 0.021)) : 0
+  const weight = system ? 0 : strokeGain(style.face, size)
   const result = transform(shapes, x - (box.x + anchor * box.w) * size, y, size)
   for (const index of dots) result[index] = result[index].map(reinforceDot)
   return {

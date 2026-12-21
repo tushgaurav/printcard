@@ -58,6 +58,38 @@ describe(
       { ...defaultCard, title: 'Square', width: 65, height: 65, radius: 9 },
       {
         ...defaultCard,
+        title: 'Two-color reversed layout',
+        swapSides: true,
+        linkColors: true,
+        bodyFont: 'outfit',
+        name: 'Léonie Bê',
+        company: 'Ligne Nord',
+        offsets: { logo: [-1.75, 0.25] },
+      },
+      {
+        ...defaultCard,
+        title: 'Custom symbol with a cutout',
+        logo: 'custom',
+        upload: {
+          name: 'kite.svg',
+          shape: [
+            [
+              [0, 0.5],
+              [0.5, 0],
+              [1, 0.5],
+              [0.5, 1],
+            ],
+            [
+              [0.25, 0.5],
+              [0.5, 0.75],
+              [0.75, 0.5],
+              [0.5, 0.25],
+            ],
+          ],
+        },
+      },
+      {
+        ...defaultCard,
         title: 'Custom layout',
         name: 'Thérèse Jędrzejczyk',
         role: 'Senior Director, Strategy & Communications',

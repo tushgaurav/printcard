@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import {
   applyTemplate,
   defaultCard,
+  detailFonts,
   swapLayout,
   templates,
   cardSizes,
@@ -15,6 +16,7 @@ import { bounds } from '../src/card/geometry'
 import { compose } from '../src/card/compose'
 import { qrPayload } from '../src/card/qr'
 import { makeSVG } from '../src/card/svg'
+import { checkDetails } from '../src/print/geometry'
 
 await loadFonts(async (url) => Uint8Array.from(await readFile('public' + url)).buffer)
 
@@ -168,6 +170,29 @@ test('Small contact type preserves printable dot islands without enlarging displ
   }
   const display = lettering('.', 0, 10, { face: 'detail', size: 10, width: 50 })
   assert.ok(display.shapes[0][0].length > 4)
+})
+
+test('All detail fonts keep the sample contact strokes connected at a 0.3 mm line width', async () => {
+  for (const { id: bodyFont, label } of detailFonts) {
+    const { model } = compose({
+      ...defaultCard,
+      bodyFont,
+      logoEnabled: false,
+      contactIcons: false,
+      name: '',
+      pattern: false,
+    })
+    const narrow = await checkDetails(model, 0.3)
+    assert.equal(narrow.length, 0, label)
+    // A wider stroke must not fill the counters in the email address.
+    const face = bodyFont === 'sans' ? 'detail' : bodyFont
+    const { shapes } = lettering('ode', 1, 5, { face, size: 3.35, width: 35 })
+    for (const shape of shapes) {
+      assert.equal(shape.length, 2, label)
+      const hole = shape.map((ring) => bounds([[ring]])).sort((a, b) => a.h - b.h)[0]
+      assert.ok(hole.w > 0.4 && hole.h > 0.2, label)
+    }
+  }
 })
 
 test('All moveable groups stay inside rounded corners, even on a narrow card', () => {

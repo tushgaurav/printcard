@@ -13,6 +13,12 @@ export const fontNames = {
   outfit: 'Outfit',
 }
 export type FontId = keyof typeof fontNames
+export const detailFonts = [
+  { id: 'sans', label: 'DM Sans' },
+  { id: 'space', label: 'Space Grotesk' },
+  { id: 'mono', label: 'IBM Plex Mono' },
+  { id: 'outfit', label: 'Outfit Bold' },
+] as const
 export const markNames = {
   asterisk: 'Asterisk',
   peaks: 'Peaks',
@@ -321,7 +327,7 @@ export type Card = Omit<PrintModel, 'art'> & {
   company: string
   contacts: Contact[]
   font: FontId
-  bodyFont: 'sans' | 'mono' | 'space'
+  bodyFont: (typeof detailFonts)[number]['id']
   nameSize: number
   nameLines: 'auto' | 'one' | 'two'
   bodySize: number

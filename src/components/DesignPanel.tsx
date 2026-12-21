@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronDown, Pipette, RotateCcw } from 'lucide-react'
 import {
+  detailFonts,
   fontNames,
   getTemplate,
   paletteFor,
@@ -337,11 +338,7 @@ export function DesignPanel({
           <Select
             label="Details font"
             value={card.bodyFont}
-            options={[
-              { id: 'sans', label: 'DM Sans' },
-              { id: 'space', label: 'Space Grotesk' },
-              { id: 'mono', label: 'IBM Plex Mono' },
-            ]}
+            options={detailFonts}
             onChange={(bodyFont) => edit({ bodyFont })}
           />
         </label>

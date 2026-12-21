@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 import {
   contactNames,
+  detailFonts,
   fontNames,
   groupLabels,
   markNames,
@@ -31,7 +32,7 @@ const cardSchema = v.pipe(
       v.maxLength(5),
     ),
     font: v.picklist(keys(fontNames)),
-    bodyFont: v.picklist(['sans', 'mono', 'space']),
+    bodyFont: v.picklist(detailFonts.map((f) => f.id)),
     nameSize: numeric(50, 160),
     nameLines: v.optional(v.picklist(['auto', 'one', 'two']), 'auto'),
     bodySize: numeric(60, 135),

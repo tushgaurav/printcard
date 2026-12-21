@@ -1,85 +1,118 @@
-# Print export
+# Printing with PrintCard
 
-`src/print/export.ts` turns a `PrintModel` (`src/print/model.ts`) into printable files in the
-browser. Geometry is built with [Manifold](https://github.com/elalish/manifold) (`manifold-3d`
-4.x, WASM): 2D boolean/offset work on cross-sections, then extrusion into slabs, so every
-output is a closed, outward-facing, 2-manifold mesh in millimetres.
+A card has a flat back and one artwork face. All dimensions are in millimetres.
+The default base is 85 × 55 × 1.2 mm with 3 mm corner radii. The default 0.4 mm
+raised design brings the total thickness to 1.6 mm.
+
+## Choose the file
+
+| Printer or workflow                            | Editor settings                                 | Download            |
+| ---------------------------------------------- | ----------------------------------------------- | ------------------- |
+| One filament                                   | Single color, Raised or Engraved                | STL                 |
+| One extruder with a manual change              | Multicolor, Raised, link text and accent colors | STL                 |
+| Multiple filaments in the same layer           | Multicolor, Raised or Flush inlay               | 3MF                 |
+| Slicer that does not preserve the 3MF assembly | Multicolor, Raised or Flush inlay               | Separate STLs (ZIP) |
+
+**For one filament**, the STL merges the base and artwork into one solid. Use millimetres
+when importing. STL files do not specify units. The single-color 3MF also records the
+dimensions and base color.
+
+**For a manual color change**, choose different colors for the base and the linked
+artwork. Add a filament change in your slicer immediately before the first raised layer.
+With a 1.2 mm base and uniform 0.2 mm layers, including the first layer, the base occupies
+layers 1–6. Change filament before layer 7. Check the layer preview if the first layer is
+thicker or the slicer uses variable layer heights.
+
+**For a multicolor 3MF**, import one assembly and check the part-to-spool mapping
+against **Export → Filament slots**. The order is base, text, then accent. An unused
+role takes no slot and matching colors share one slot. A flush inlay needs different
+filaments in the same layers. Merging an inlay into one STL would produce a blank face.
+
+**For separate STLs**, unzip the download, select the files together and import them
+as parts of a single object. Keep their original positions. Each file represents a
+different filament. The included `README.txt` lists the names, colors and slot numbers.
+
+## Check before a batch
+
+1. Put the smooth back on the bed with the artwork facing up. Check the dimensions
+   and choose layer heights that land on the base and relief boundaries.
+2. Under **Print → Check fine details**, enter the minimum line width your slicer can
+   produce. The highlighted regions are an estimate for a constant-width line. A
+   variable-width slicer can behave differently. For engraving, the check examines the
+   plastic left between the cuts. For inlay, it checks each filament on the top surface.
+3. Review letters, punctuation and logo cutouts in the sliced layers. Enlarge small
+   text, shorten a line, or try **Outfit Bold** for the details. If strokes still vanish,
+   try a finer nozzle and re-slice.
+4. For QR codes, keep the four-cell clear border free of other artwork. Use a dark
+   foreground and a light background. On dark stock, PrintCard builds the light field
+   around the dark cells. Enlarge a dense code or replace a long vCard with a short URL.
+5. Print one sample and check it under real lighting. Scan the QR code and verify the
+   destination before printing the rest.
+
+## Estimating material
+
+**Print → Estimate filament** shows length and mass for each spool. Enter the number
+of cards, filament diameter and density. The default inputs are 1.75 mm and 1.24 g/cm³.
+Use the values for your filament. All colors use the same diameter and density.
+
+PrintCard measures each solid from the cross sections used to write the 3MF. It sums
+area × layer thickness by slot, multiplies by quantity and converts the volume into
+weight and length. This assumes solid parts. The slicer accounts for infill, brims,
+purge volume, prime towers and other process settings.
+
+## Geometry and compatibility
+
+The origin is on the back at z = 0. The front faces +z. The exporter flips the artwork’s
+y axis so the text reads correctly from above. The formats share the same coordinates.
+
+- **Raised** adds the relief height to the base wherever artwork is present.
+- **Engraved** cuts pockets into the base. The editor offers engraving in single color.
+  The lower-level exporter can also color a pocket floor with a layer up to 0.6 mm thick.
+- **Flush inlay** fills the top part of the base with the artwork colors. The overall
+  thickness stays equal to the base thickness.
+
+The geometry engine applies an even-odd fill to each shape, joins the shapes in each
+layer and clips them to the rounded perimeter. Text takes priority where it overlaps
+the accent. A 0.01 mm cleanup radius removes features and closes gaps narrower than
+about 0.02 mm. Point contacts, such as diagonally touching QR modules, are separated
+by a few micrometres. Very small gaps can remain between separate parts.
+
+The 3MF stores core material colors and a Bambu Studio / OrcaSlicer
+`Metadata/model_settings.config` with named parts and extruder numbers. Printer and
+filament presets stay in your slicer. In OrcaSlicer 2.5.3 the actual colors come from
+the loaded spools. We verified assembly import, solid geometry and slicing in this
+version. Bambu Studio, PrusaSlicer and Cura have not been verified.
+
+## Developer notes
+
+[The export worker](../src/editor/export.worker.ts) loads the single-threaded
+[Manifold](https://github.com/elalish/manifold) WebAssembly module. Vite prebundles
+the JavaScript loader and emits a separate WASM asset. Set its URL before the first
+geometry request.
 
 ```ts
-exportPrint(model: PrintModel, format: 'stl' | '3mf' | 'parts'): Promise<Uint8Array>
-printFileName(model, format)   // "jane-doe.3mf", "jane-doe-parts.zip"
-PRINT_MIME[format]             // model/stl, model/3mf, application/zip
-setManifoldWasmUrl(url)        // where manifold.wasm is served (call once, before exporting)
-PrintExportError               // thrown for invalid input; message is user-presentable
-```
-
-| format  | single color          | multicolor                                                      |
-| ------- | --------------------- | --------------------------------------------------------------- |
-| `stl`   | one merged binary STL | merged solid for raised/engraved; inlay throws (would be blank) |
-| `3mf`   | one mesh object       | one object made of `Base` / `Text` / `Accent` parts             |
-| `parts` | ZIP with one STL      | ZIP: one STL per filament color + README, all in one frame      |
-
-Inlay requires `mode: 'multi'`. Identical colors share a filament: in 3MF they share a material
-and extruder; in `parts` their geometry is merged into one STL.
-
-## Geometry
-
-- Frame: card bottom on z = 0, front face +z, x/y from the model with y flipped so the print
-  reads correctly from above. All formats and part files share this frame.
-- Raised: base slab `thickness`, art `relief` on top. Engraved: pockets `relief` deep.
-  Engraved multicolor: the pocket floor is a `min(0.6, (thickness − relief) / 2)` mm ink layer.
-  Inlay: ink fills the top `relief`, flush with the front.
-- Art is even-odd per shape, unioned within a layer, clipped to the rounded card. Text wins
-  where text and accent overlap (accent is cut around the text).
-- Noise tolerance (`SLIVER = 0.01` mm): gaps and features thinner than 0.02 mm are closed or
-  dropped, art within 0.02 mm of the card edge snaps to it, shapes touching at a single point
-  (diagonal QR modules) are separated by ~8 µm, convex art corners get a 10 µm radius. The card
-  outline itself is never re-rounded, so stacked slabs share exact edge vertices.
-- 3MF parts may have µm-wide voids between them where the cleanup separated regions; merging a
-  filament's parts (`parts` ZIP, merged STL) closes them.
-
-## 3MF and slicers
-
-Core-spec 3MF: `<basematerials>` with display colors, mesh objects per part, and one build item
-whose object is an assembly of `<components>`. `Metadata/model_settings.config` (Bambu
-Studio / OrcaSlicer) names each part and sets `extruder = filament index` (base 1, then text,
-accent, skipping shared colors).
-
-Verified with OrcaSlicer 2.5.3 CLI: loads as one object with parts Base/Text/Accent on
-extruders 1/2/3, `manifold = yes`, and slices with three filaments. Orca does not read
-`basematerials` colors, and the 3MF deliberately carries no printer/filament presets, so the
-actual colors come from the filaments loaded in slots 1–3. PrusaSlicer and Cura were not tested.
-
-## Vite worker
-
-```ts
-// print.worker.ts
 import wasmUrl from 'manifold-3d/manifold.wasm?url'
 import { exportPrint, setManifoldWasmUrl } from '../print/export'
 
 setManifoldWasmUrl(wasmUrl)
-self.onmessage = async ({ data }) => {
-  const bytes = await exportPrint(data.model, data.format)
-  self.postMessage(bytes, [bytes.buffer])
-}
+const bytes = await exportPrint(model, '3mf')
+self.postMessage({ bytes }, { transfer: [bytes.buffer] })
 ```
 
-- `vite.config`: `worker: { format: 'es' }`; `optimizeDeps: { exclude: ['manifold-3d'] }` keeps
-  the dev server from pre-bundling the Emscripten loader.
-- `vite build` (8.4) warns that `node:module` is externalized for the browser; that branch only
-  runs under Node and the warning is harmless. Output: one ~600 KB `.wasm` asset (~230 KB gzip).
-- The WASM build is single-threaded: no COOP/COEP headers needed.
-- Every Manifold/CrossSection object is freed after each export; the module (≈16 MB heap) stays
-  loaded in the worker for the next export. First export pays ~50 ms of WASM start-up; typical
-  cards then take 30–150 ms.
+The app releases native geometry objects after each operation and terminates the
+worker after a result or cancellation. Serve the build over HTTP or HTTPS, with
+`.wasm` files served as `application/wasm`. Cross-origin isolation is unnecessary.
+The Vite warning about `node:module` comes from a Node-only branch in Manifold.
 
-## Tests
+`npm test` checks real file bytes, edge counts, face orientation, material volumes,
+relief, inlay, QR contacts and memory cleanup. To run the optional integration tests,
+set `ORCA_SLICER` to the executable. For example, on macOS run
 
-`npm test` runs `tests/print.test.ts`: real exports parsed back from bytes (STL weld, 3MF XML,
-ZIP), checked for 2-manifold edges, zero-area triangles, per-triangle outward orientation
-(winding numbers), volumes, part overlap, flush/inlay depths, QR corner contacts, sliver
-removal, timing, and WASM heap growth across repeated exports.
+```sh
+ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer npm test
+```
 
-`ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer npm test` also runs
-`tests/printOrca.test.ts`, which loads exports in OrcaSlicer and checks parts, extruders and
-manifoldness.
+The tests use temporary OrcaSlicer data directories. They check part assignments,
+slice website and vCard samples with a 0.4 mm nozzle and 0.2 mm layers, then decode
+the top-layer paths at three image sizes. These checks cover the digital files.
+Physical results still depend on the printer, filament, settings and lighting.

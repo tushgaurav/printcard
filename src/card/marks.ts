@@ -183,21 +183,30 @@ export function mark(
   return fit(shapes, x, y, size)
 }
 
-/** Purpose-drawn, heavy contact symbols. At 3.2 mm wide a 1.25-unit line is 0.4 mm. */
-export function contactMark(kind: ContactId, x: number, y: number, size: number): Shape[] {
+/** Keep the rings of the globe and the envelope at least one bead wide
+ * wherever the space between them allows. Coordinates use a 10-unit grid. */
+export function contactMark(
+  kind: ContactId,
+  x: number,
+  y: number,
+  size: number,
+  lineWidth = 0,
+): Shape[] {
   let shapes: Shape[]
+  const gain = Math.min(1.48, (lineWidth * 11) / size)
+  const rim = Math.max(1.22, gain)
   switch (kind) {
     case 'email':
       shapes = [
-        [roundedRect(0, 1, 10, 8, 1.4), roundedRect(1.22, 2.22, 7.56, 5.56, 0.35)],
+        [roundedRect(0, 1, 10, 8, 1.4), roundedRect(rim, 1 + rim, 10 - 2 * rim, 8 - 2 * rim, 0.35)],
         [
           [
-            [0.4, 2.7],
+            [0.4, 2.7 + (rim - 1.22)],
             [1.16, 1.75],
             [5, 4.78],
             [8.84, 1.75],
-            [9.6, 2.7],
-            [5, 6.4],
+            [9.6, 2.7 + (rim - 1.22)],
+            [5, 6.4 + (rim - 1.22)],
           ],
         ],
       ]
@@ -228,13 +237,15 @@ export function contactMark(kind: ContactId, x: number, y: number, size: number)
       shapes = [[path]]
       break
     }
-    case 'website':
+    case 'website': {
+      const wall = Math.max(1.08, gain)
       shapes = [
-        [ellipse(5, 5, 5), ellipse(5, 5, 3.92)],
-        [ellipse(5, 5, 2.45, 4.86), ellipse(5, 5, 1.4, 4)],
-        [rect(0.5, 4.46, 9, 1.08)],
+        [ellipse(5, 5, 5), ellipse(5, 5, 5 - wall)],
+        [ellipse(5, 5, 2.45, 4.86), ellipse(5, 5, 2.45 - wall, 5 - wall)],
+        [rect(0.5, 5 - wall / 2, 9, wall)],
       ]
       break
+    }
     case 'address':
       shapes = [
         [
@@ -249,13 +260,18 @@ export function contactMark(kind: ContactId, x: number, y: number, size: number)
         ],
       ]
       break
-    case 'social':
+    case 'social': {
+      const wall = Math.max(1.15, gain)
       shapes = [
-        [roundedRect(0, 0, 10, 10, 3), roundedRect(1.15, 1.15, 7.7, 7.7, 1.9)],
-        [ellipse(5, 5, 2.5), ellipse(5, 5, 1.35)],
-        [ellipse(7.75, 2.25, 0.66)],
+        [
+          roundedRect(0, 0, 10, 10, 3),
+          roundedRect(wall, wall, 10 - 2 * wall, 10 - 2 * wall, 3 - wall),
+        ],
+        [ellipse(5, 5, 2.5), ellipse(5, 5, 2.5 - wall)],
+        [rect(6.8, 1.7, 1.5, 1.5)],
       ]
       break
+    }
     case 'custom':
       shapes = [[rotate(rect(2, 2, 6, 6), TAU / 8, 5, 5)]]
   }

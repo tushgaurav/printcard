@@ -21,7 +21,7 @@ import type { PrintFormat } from '../print/model'
 import { filamentPlan, filamentLabel, canSwap } from '../print/materials'
 import { flatHeight, PNG_WIDTH, previewPNG } from '../viewer/preview'
 import { ColorDots, SlotNumber } from './DesignPanel'
-import { DetailCheck } from './DetailCheck'
+import { DetailCheck, TextWarning } from './DetailCheck'
 import { Modal, Segmented } from './Controls'
 
 type Format = PrintFormat | 'png' | 'flat' | 'svg'
@@ -199,9 +199,13 @@ export function ExportDialog({
               {i.message}
             </p>
           ))}
+        {print && !blocked && composition.lettering.length > 0 && (
+          <TextWarning composition={composition} lineWidth={card.lineWidth} />
+        )}
         {print && !blocked && (
           <DetailCheck
             model={format === 'stl' && multi ? { ...model, mode: 'single' } : model}
+            lineWidth={card.lineWidth}
             disabled={busy}
           />
         )}

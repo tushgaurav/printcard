@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { BookOpen, ChevronRight, Info } from 'lucide-react'
 import { cardSizes, totalThickness, maxRelief } from '../card/templates'
 import type { Composition } from '../card/compose'
-import { NumberInput, Segmented, Select, Slider } from './Controls'
+import { NumberInput, Segmented, Select, Slider, Toggle } from './Controls'
 import { PrintMode } from './DesignPanel'
-import { DetailCheck } from './DetailCheck'
+import { DetailCheck, TextWarning } from './DetailCheck'
 import { FilamentEstimate } from './FilamentEstimate'
 import type { PanelProps } from './ContentPanel'
 import type { Finish } from '../print/model'
@@ -61,6 +61,38 @@ export function PrintPanel({
               ? 'Artwork stands above the card. The raised edges catch light and cast shadows.'
               : finishDetails[card.finish]}
         </p>
+      </section>
+      <section className="section">
+        <div className="row">
+          <h2>Strengthen text</h2>
+          <Toggle
+            label="Strengthen text"
+            checked={card.strengthenText}
+            onChange={(strengthenText) => edit({ strengthenText })}
+          />
+        </div>
+        <label className="row control-row">
+          Outer wall width
+          <NumberInput
+            label="Outer wall width"
+            value={card.lineWidth}
+            min={0.1}
+            max={1}
+            unit="mm"
+            step={0.01}
+            onChange={(lineWidth) => edit({ lineWidth }, 'lineWidth')}
+          />
+        </label>
+        <p className="hint">
+          {card.strengthenText
+            ? 'Thickens fine strokes and wraps long contact lines when space allows.'
+            : 'Turn on to thicken fine strokes and give small letters more room.'}{' '}
+          Match the outer wall width in your slicer. Try Arachne for small letters.
+        </p>
+        {composition.lettering.length > 0 && (
+          <TextWarning composition={composition} lineWidth={card.lineWidth} />
+        )}
+        <DetailCheck model={composition.model} lineWidth={card.lineWidth} />
       </section>
       <section className="section">
         <h2>Dimensions</h2>
@@ -165,7 +197,6 @@ export function PrintPanel({
           Print flat with the artwork facing up. Inspect small details in your slicer before
           starting the print.
         </p>
-        <DetailCheck model={composition.model} />
         <FilamentEstimate model={composition.model} />
         <button className="text-button" onClick={onGuide}>
           <BookOpen size={16} />

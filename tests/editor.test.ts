@@ -76,6 +76,8 @@ test('Project files round-trip outlines, placements, Unicode and optional fields
   const prior = { ...card } as Partial<Card>
   delete prior.nameLines
   delete prior.linkColors
+  delete prior.lineWidth
+  delete prior.strengthenText
   assert.deepEqual(decodeCard(prior), card)
 })
 
@@ -87,6 +89,8 @@ test('Project import rejects malformed files and unbounded geometry', () => {
   for (const patch of [
     { title: ' ' },
     { name: 'a'.repeat(73) },
+    { lineWidth: 0 },
+    { strengthenText: 'yes' },
     { template: 'missing' },
     { mode: 'single', finish: 'inlay' },
     { thickness: Infinity },

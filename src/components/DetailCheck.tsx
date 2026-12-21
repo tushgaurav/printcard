@@ -1,13 +1,70 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, LoaderCircle, Minus, Plus, ScanLine } from 'lucide-react'
+import { Check, Info, LoaderCircle, Minus, Plus, ScanLine } from 'lucide-react'
 import { pathString } from '../card/svg'
-import { clamp } from '../card/geometry'
+import { bounds, clamp, signedArea } from '../card/geometry'
+import type { Composition } from '../card/compose'
+import { groupLabels } from '../card/templates'
 import type { PrintModel } from '../print/model'
 import { usePrintAnalysis } from '../editor/usePrintAnalysis'
 import { IconButton, Modal, NumberInput } from './Controls'
 
-function CheckDialog({ model, onClose }: { model: PrintModel; onClose: () => void }) {
-  const [width, setWidth] = useState(0.3)
+type CheckProps = { model: PrintModel; lineWidth: number }
+
+/** Inspect just the characters, independently of the logo, QR, icons and
+ * pattern. Tiny serif tips still appear in the full visual check. */
+export function TextWarning({
+  composition,
+  lineWidth,
+}: {
+  composition: Composition
+  lineWidth: number
+}) {
+  const { model, lettering, groups } = composition
+  const letters = useMemo<PrintModel>(
+    () => ({
+      ...model,
+      mode: 'single',
+      finish: 'raised',
+      art: { text: lettering, accent: [] },
+    }),
+    [model, lettering],
+  )
+  const report = usePrintAnalysis(letters, { format: 'detail', width: lineWidth })
+  const risk = report?.highlights?.find((s) => {
+    const box = bounds([s])
+    return (
+      Math.max(box.w, box.h) > 1.6 * lineWidth ||
+      Math.abs(s.reduce((sum, ring) => sum + signedArea(ring), 0)) > lineWidth ** 2 * 0.5
+    )
+  })
+  if (!risk) return null
+  const { x, y, w, h } = bounds([risk])
+  const field = groups.find(
+    (g) =>
+      g.id !== 'qr' &&
+      g.id !== 'logo' &&
+      x + w / 2 >= g.x &&
+      x + w / 2 <= g.x + g.w &&
+      y + h / 2 >= g.y &&
+      y + h / 2 <= g.y + g.h,
+  )
+  return (
+    <p role="status" className="notice">
+      <Info size={15} />
+      <span>
+        Thin strokes in {field ? 'the ' + groupLabels[field.id].toLowerCase() : 'your text'} may
+        break at {lineWidth} mm.{' '}
+        {field?.id === 'name'
+          ? 'Try a bolder name font or two lines.'
+          : 'Enlarge the details or shorten the line.'}{' '}
+        Check the sliced letters before printing.
+      </span>
+    </p>
+  )
+}
+
+function CheckDialog({ model, lineWidth, onClose }: CheckProps & { onClose: () => void }) {
+  const [width, setWidth] = useState(lineWidth)
   const [zoom, setZoom] = useState(1)
   const [show, setShow] = useState(true)
   const report = usePrintAnalysis(model, { format: 'detail', width })
@@ -153,18 +210,18 @@ function CheckDialog({ model, onClose }: { model: PrintModel; onClose: () => voi
           ) : null}
         </div>
         <p className="hint">
-          Set your slicer’s minimum line width.{' '}
+          Match your slicer’s line width.{' '}
           {model.finish === 'engraved'
             ? 'This checks the material left between engraved cuts.'
             : 'This checks each filament on the top layer.'}{' '}
-          Highlighted areas may print poorly. Confirm the result in your slicer.
+          For broken letters, try the Arachne wall generator and check the sliced layers.
         </p>
       </div>
     </Modal>
   )
 }
 
-export function DetailCheck({ model, disabled }: { model: PrintModel; disabled?: boolean }) {
+export function DetailCheck({ model, lineWidth, disabled }: CheckProps & { disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -181,7 +238,7 @@ export function DetailCheck({ model, disabled }: { model: PrintModel; disabled?:
         <ScanLine size={16} />
         Check fine details
       </button>
-      {open && <CheckDialog model={model} onClose={() => setOpen(false)} />}
+      {open && <CheckDialog model={model} lineWidth={lineWidth} onClose={() => setOpen(false)} />}
     </>
   )
 }

@@ -6,7 +6,7 @@ import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
 import { qrArt, qrDimensions } from './qr'
-import { fitColumn, fitSideMark, nameBlock, type ColumnItem } from './layout'
+import { contactRows, fitColumn, fitSideMark, nameBlock, type ColumnItem } from './layout'
 
 export type Issue = { level: 'error' | 'warning'; message: string }
 export type PlacedGroup = Bounds & {
@@ -19,6 +19,7 @@ export type PlacedGroup = Bounds & {
 }
 export type Composition = {
   model: PrintModel
+  lettering: Shape[]
   groups: PlacedGroup[]
   issues: Issue[]
   minType: number
@@ -140,6 +141,7 @@ export function compose(card: Card): Composition {
   const colors = paletteFor(card)
   const relief = Math.min(card.relief, maxRelief(thickness))
   const art: PrintModel['art'] = { text: [], accent: [] }
+  const typeShapes: Shape[] = []
   const model: PrintModel = {
     title,
     width,
@@ -180,6 +182,7 @@ export function compose(card: Card): Composition {
       if (shapes) {
         const placed = dx || dy ? transform(shapes, dx, dy) : shapes
         art[ink].push(...placed)
+        if (ink === 'text' && id !== 'qr' && id !== 'logo') typeShapes.push(...placed)
         if (!zone) parts.push(...placed.map((shape) => bounds([shape])))
       }
     }
@@ -235,12 +238,28 @@ export function compose(card: Card): Composition {
       ? Math.min(columnWidth, logoGap - (template.id === 'plain' ? 6 : 2) * s)
       : columnWidth
   const bodyFont = card.bodyFont === 'sans' ? 'detail' : card.bodyFont
+  const lineWidth = card.strengthenText ? card.lineWidth : undefined
+  const protect = !!lineWidth && lineWidth > 0.3
+  const tracking = protect ? (bodyFont === 'mono' ? 0.012 : 0.026) : 0
   const bodyScale = card.bodySize / 100
   const nameScale = card.nameSize / 100
-  const contacts = card.contacts.filter((c) => c.value.trim())
+  const targetIcon = Math.min((protect ? 3.46 : 3.06) * bodyScale, 3.6) * s
+  const iconGap = (protect ? 1.4 : 1.55) * s
+  const contactWidth =
+    openColumn && !centered ? width - 2 * layout.contactX * sx : layout.contactWidth * sx
+  const detailStyle = { face: bodyFont, lineWidth, tracking, condense: protect, align } as const
+  const idealHeight = Math.min((protect ? 3.72 : 3.35) * bodyScale, 4.2) * s
+  const contacts = contactRows(
+    card.contacts.filter((c) => c.value.trim()),
+    {
+      ...detailStyle,
+      size: idealHeight,
+      width: contactWidth - (card.contactIcons ? targetIcon + iconGap : 0),
+    },
+  )
   const hasCompany = Boolean(card.company.trim())
   const tight = contacts.length > 3 || hasCompany
-  const bodyHeight = Math.min(3.35 * bodyScale, contacts.length >= 5 ? 3.05 : 4.2) * s
+  const bodyHeight = contacts.length >= 5 ? Math.min(idealHeight, 3.05 * s) : idealHeight
   const rowGap =
     Math.min(
       centered ? 4.42 : 5.12,
@@ -250,8 +269,8 @@ export function compose(card: Card): Composition {
   const shiftY = tight && !centered && layout.nameY > 19 ? -1.65 : 0
   const lines: Shape[] = [],
     icons: Shape[] = []
-  const iconSize = Math.min(3.06 * bodyScale, 3.6, (rowGap / s) * 0.77) * s
-  const iconSpace = card.contactIcons ? iconSize + 1.55 * s : 0
+  const iconSize = Math.min(targetIcon, rowGap * 0.77)
+  const iconSpace = card.contactIcons ? iconSize + iconGap : 0
   contacts.forEach((contact, i) => {
     const baseline = contactY + i * rowGap
     const row = text(
@@ -261,17 +280,13 @@ export function compose(card: Card): Composition {
         : anchor(layout.contactX * sx + iconSpace),
       baseline,
       {
-        face: bodyFont,
+        ...detailStyle,
         size: Math.min(bodyHeight, rowGap * 0.9),
-        width:
-          (openColumn && !centered ? width - 2 * layout.contactX * sx : layout.contactWidth * sx) -
-          iconSpace,
-        align,
-        tracking: 0,
+        width: contactWidth - iconSpace,
       },
     )
     lines.push(...row)
-    if (card.contactIcons && row.length) {
+    if (card.contactIcons && row.length && !contact.continuation) {
       const left = centered
         ? bounds(row).x - iconSpace
         : anchor(layout.contactX * sx) - (swap ? iconSize : 0)
@@ -281,6 +296,7 @@ export function compose(card: Card): Composition {
           left,
           baseline - Math.min(bodyHeight, rowGap * 0.9) * 0.34,
           iconSize,
+          lineWidth,
         ),
       )
     }
@@ -296,6 +312,7 @@ export function compose(card: Card): Composition {
     nameY,
     {
       face: card.font,
+      lineWidth,
       size: layout.nameSize * nameScale * s,
       width: nameWidth,
       tracking: card.font === 'mono' ? -0.025 : -0.026,
@@ -311,7 +328,7 @@ export function compose(card: Card): Composition {
   const roleY = (layout.roleY + shiftY) * sy
   const addLabel = (id: 'role' | 'company', y: number, size: number) => {
     const row = lettering(card[id], x, y, {
-      face: bodyFont,
+      ...detailStyle,
       size:
         card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
           ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
@@ -320,14 +337,14 @@ export function compose(card: Card): Composition {
         sideLogo && sideMark && logo.length
           ? Math.min(columnWidth, logoGap - 1.65 * s)
           : columnWidth,
-      align,
     })
     row.missing.forEach((c) => missing.add(c))
     if (row.system) usesSystemType = true
     identity.push({ id, shapes: row.shapes, size: row.size })
   }
-  addLabel('role', roleY, 3.8)
-  if (hasCompany) addLabel('company', roleY + (card.role.trim() ? 4.4 * sy : 0), 3.38)
+  addLabel('role', roleY, protect ? 4.05 : 3.8)
+  if (hasCompany)
+    addLabel('company', roleY + (card.role.trim() ? 4.4 * sy : 0), protect ? 3.7 : 3.38)
   if (logo.length && !sideLogo) {
     const item: ColumnItem = { id: 'logo', shapes: logo }
     if (split) identity.push(item)
@@ -479,5 +496,15 @@ export function compose(card: Card): Composition {
       break
     }
   }
-  return { model, groups, issues, minType, module, nameLines: name.lines, nameSize, usesSystemType }
+  return {
+    model,
+    lettering: typeShapes,
+    groups,
+    issues,
+    minType,
+    module,
+    nameLines: name.lines,
+    nameSize,
+    usesSystemType,
+  }
 }

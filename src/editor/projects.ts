@@ -6,6 +6,7 @@ import {
   groupLabels,
   markNames,
   templates,
+  defaultCard,
   type Card,
 } from '../card/templates'
 
@@ -36,6 +37,8 @@ const cardSchema = v.pipe(
     nameSize: numeric(50, 160),
     nameLines: v.optional(v.picklist(['auto', 'one', 'two']), 'auto'),
     bodySize: numeric(60, 135),
+    strengthenText: v.optional(v.boolean(), defaultCard.strengthenText),
+    lineWidth: v.optional(numeric(0.1, 1), defaultCard.lineWidth),
     contactIcons: v.boolean(),
     logo: v.picklist([...keys(markNames), 'custom'] as const),
     logoEnabled: v.boolean(),

@@ -1,5 +1,5 @@
 import type { Shape } from '../print/model'
-import type { Card } from './templates'
+import type { Card, Contact } from './templates'
 import { bounds, clamp, transform } from './geometry'
 import { lettering, type TextStyle } from './type'
 
@@ -8,6 +8,47 @@ export type ColumnItem = {
   id: 'name' | 'role' | 'company' | 'logo'
   shapes: Shape[]
   size?: number
+}
+
+/** Use a spare contact row to avoid squeezing a long address below a
+ * printable size. Keep the actual field untouched for copying and vCards. */
+export function contactRows(contacts: Contact[], style: TextStyle) {
+  const minimum = Math.min(3.65, (style.lineWidth ?? 0) * 6.8)
+  const rows = contacts.map((contact) => ({ ...contact, continuation: false }))
+  const spare = 5 - rows.length
+  if (!spare || !style.condense || style.size < minimum) return rows
+
+  const fit = (value: string) => lettering(value, 0, 0, style).size
+  const candidates = rows.flatMap((row, index) => {
+    const value = row.value.trim()
+    if (value.length < 7) return []
+    const size = fit(value)
+    if (size >= minimum) return []
+    const splits = [...value.matchAll(/(?=@)|[\s._/\-]+/g)]
+      .map((m) => m.index + m[0].length)
+      .filter((at) => at > value.length * 0.2 && at < value.length * 0.8)
+      .sort((a, b) => {
+        const score = (at: number) => (value[at] === '@' ? 0 : Math.abs(value.length / 2 - at))
+        return score(a) - score(b)
+      })
+    let best = size
+    let parts: string[] = []
+    for (const at of splits.slice(0, 4)) {
+      const lines = [value.slice(0, at).trim(), value.slice(at).trim()]
+      const result = Math.min(...lines.map(fit))
+      if (result > best) {
+        best = result
+        parts = lines
+      }
+      if (best >= minimum) break
+    }
+    return best >= size * 1.15 ? [{ index, parts, size }] : []
+  })
+  const selected = candidates.sort((a, b) => a.size - b.size).slice(0, spare)
+  return rows.flatMap((row, index) => {
+    const split = selected.find((c) => c.index === index)
+    return split ? split.parts.map((value, i) => ({ ...row, value, continuation: i > 0 })) : [row]
+  })
 }
 
 /** Pick a word boundary by actual ink demand on each line. The first line

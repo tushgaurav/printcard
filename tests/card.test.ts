@@ -210,6 +210,43 @@ test('Small contact type preserves printable dot islands without enlarging displ
   assert.ok(display.shapes[0][0].length > 4)
 })
 
+test('A 0.42 mm wall can follow the default lettering, contact symbols and a wrapped email', async () => {
+  const long = 'samantha.clark@mycompany.co'
+  const card: Card = {
+    ...defaultCard,
+    contacts: [{ type: 'email', value: long }, ...defaultCard.contacts.slice(1)],
+  }
+  for (const design of [defaultCard, card]) {
+    const original = compose({ ...design, strengthenText: false })
+    const updated = compose(design)
+    assert.ok(
+      (
+        await checkDetails(
+          { ...original.model, art: { text: original.lettering, accent: [] } },
+          0.42,
+        )
+      ).length > 15,
+    )
+    assert.equal(
+      (await checkDetails({ ...updated.model, art: { text: updated.lettering, accent: [] } }, 0.42))
+        .length,
+      0,
+    )
+    assert.equal(original.lettering.length, updated.lettering.length)
+    assert.ok(updated.minType > 3.4)
+    const contacts = updated.groups.find((g) => g.id === 'contacts')!
+    const narrow = await checkDetails(updated.model, 0.42)
+    assert.ok(
+      narrow.every(
+        (part) => bounds([part]).x > contacts.x + contacts.w || bounds([part]).y < contacts.y,
+      ),
+    )
+  }
+  assert.ok(qrPayload({ ...card, qrMode: 'vcard' }).includes('EMAIL:' + long + '\r\n'))
+  const contacts = compose(card).groups.find((g) => g.id === 'contacts')!
+  assert.ok(contacts.h > 17)
+})
+
 test('All detail fonts keep the sample contact strokes connected at a 0.3 mm line width', async () => {
   for (const { id: bodyFont, label } of detailFonts) {
     const { model } = compose({

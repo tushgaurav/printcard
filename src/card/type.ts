@@ -123,6 +123,10 @@ export type TextStyle = {
   size: number
   width: number
   tracking?: number
+  /** Outer line width in millimetres. Omit for the original font weight. */
+  lineWidth?: number
+  /** Let a tight detail line keep some height before scaling down. */
+  condense?: boolean
   align?: 'left' | 'center' | 'right'
 }
 
@@ -137,11 +141,37 @@ const fineStroke: Partial<Record<FontId, number>> = {
 // At contact sizes, small arches (m, n) and bowls (d, b) can split into
 // separate strokes in the slicer. These gains are in mm per side. Cap them
 // relative to the em so even small text keeps its interior spaces open.
-function strokeGain(face: TextStyle['face'], size: number) {
+function originalGain(face: TextStyle['face'], size: number) {
   if (face === 'mono') return clamp((0.37 - size * 0.08) / 2, 0, size * 0.012)
   if (face === 'detail') return clamp((0.334 - size * 0.084) / 2, 0, size * 0.008)
   const stroke = fineStroke[face]
   return stroke ? clamp((0.39 - size * stroke) / 2, 0, Math.min(0.147, size * 0.021)) : 0
+}
+
+// Narrow strokes in em units, and a per-side gain limit. The limit keeps
+// the counters of small a, e, g and @ open even when a line is too long.
+// The added margin covers the small loss at curves in fixed-width slicing.
+const strokes: Record<TextStyle['face'], [number, number]> = {
+  detail: [0.084, 0.032],
+  sans: [0.093, 0.028],
+  space: [0.1, 0.025],
+  mono: [0.083, 0.034],
+  outfit: [0.107, 0.02],
+  archivo: [0.11, 0.018],
+  oswald: [0.079, 0.025],
+  syne: [0.05, 0.027],
+  fraunces: [0.029, 0.026],
+  bodoni: [0.009, 0.035],
+  lora: [0.035, 0.025],
+}
+
+function strokeGain(face: TextStyle['face'], size: number, lineWidth?: number) {
+  const original = originalGain(face, size)
+  if (!lineWidth) return original
+  const [stem, limit] = strokes[face]
+  if (face === 'mono' && size > 5)
+    return Math.max(original, Math.min((1.09 * lineWidth - size * 0.059) / 2, size * 0.011))
+  return Math.max(original, Math.min((lineWidth * 1.09 - size * stem) / 2, size * limit))
 }
 
 function reinforce(shape: Shape, distance: number) {
@@ -158,8 +188,20 @@ function reinforce(shape: Shape, distance: number) {
     return ring.map(([x, y], i): Point => {
       const a = normals[(i + ring.length - 1) % ring.length],
         b = normals[i]
-      // Limit the miter at sharp joins like the apex of a capital A.
-      const factor = distance / Math.max(0.58, 1 + a[0] * b[0] + a[1] * b[1])
+      // Clip projecting tips, but let the two inset edges meet at an
+      // inside corner. Clipping both sides tapers stems like the left of
+      // Bodoni's M below a single extrusion just before their junction.
+      const dot = 1 + a[0] * b[0] + a[1] * b[1]
+      let limit = 0.58
+      if (dot < limit && (a[0] * b[1] - a[1] * b[0]) * outer < 0) {
+        const length = (p: Point) => Math.hypot(x - p[0], y - p[1])
+        const run = Math.min(
+          length(ring[(i + 1) % ring.length]),
+          length(ring[(i + ring.length - 1) % ring.length]),
+        )
+        limit = clamp((2 * distance ** 2) / (distance ** 2 + (run * 0.85) ** 2), 0.02, limit)
+      }
+      const factor = distance / Math.max(limit, dot)
       return [x + (a[0] + b[0]) * factor, y + (a[1] + b[1]) * factor]
     })
   })
@@ -189,6 +231,7 @@ export function lettering(
 } {
   const primary = faces[style.face]
   const shapes: Shape[] = []
+  const chars: string[] = []
   const dots = new Set<number>()
   const serif = style.face !== 'detail' && fineStroke[style.face]
   const missing = new Set<string>()
@@ -205,7 +248,12 @@ export function lettering(
     lastFont: Font | undefined
   const line = text.trim().normalize('NFC')
   for (const char of line) {
-    const font = fallbacks.find((f) => f.charToGlyphIndex(char) > 0)
+    // The monospaced @ has three hairline strokes in the width of an i.
+    // Use a full-width symbol to preserve its loop on a filament printer.
+    const font =
+      char === '@' && style.face === 'mono' && style.condense
+        ? faces.detail
+        : fallbacks.find((f) => f.charToGlyphIndex(char) > 0)
     if (!font) missing.add(char)
     const f = font || primary
     const g = f.charToGlyph(font ? char : '?')
@@ -213,9 +261,13 @@ export function lettering(
       cursor += f.getKerningValue(prev, g.index) / f.unitsPerEm
     const shape = glyphShape(f, g.index)
     if (/[ij.:!;…]/.test(char)) dots.add(shapes.length)
-    if (shape.length) shapes.push(shape.map((ring) => ring.map(([gx, gy]) => [gx + cursor, gy])))
+    if (shape.length) {
+      chars.push(char)
+      shapes.push(shape.map((ring) => ring.map(([gx, gy]) => [gx + cursor, gy])))
+    }
     cursor +=
-      (g.advanceWidth ?? f.unitsPerEm) / f.unitsPerEm + (serif ? 0.018 : style.tracking || 0)
+      (g.advanceWidth ?? f.unitsPerEm) / f.unitsPerEm +
+      (serif ? (style.lineWidth && style.face === 'bodoni' ? 0.058 : 0.018) : style.tracking || 0)
     prev = g.index
     lastFont = f
   }
@@ -229,14 +281,23 @@ export function lettering(
   const box = bounds(shapes)
   const size = Math.min(style.size, style.width / box.w)
   const anchor = style.align === 'center' ? 0.5 : style.align === 'right' ? 1 : 0
-  const weight = system ? 0 : strokeGain(style.face, size)
-  const result = transform(shapes, x - (box.x + anchor * box.w) * size, y, size)
+  const weight = system ? 0 : strokeGain(style.face, size, style.lineWidth)
+  const height = style.condense && !system ? Math.min(style.size, size * 1.16) : size
+  const result = transform(shapes, x - (box.x + anchor * box.w) * size, y, size, height)
   for (const index of dots) result[index] = result[index].map(reinforceDot)
   return {
     shapes: system
       ? reinforceMarks(line, result[0], size)
       : weight
-        ? result.map((shape) => reinforce(shape, weight))
+        ? result.map((shape, i) => {
+            let extra = 0
+            if (style.lineWidth) {
+              if (style.face === 'bodoni' && /[AMNW4]/.test(chars[i]))
+                extra = 0.06 * style.lineWidth
+              if (style.face === 'detail' && /[wW]/.test(chars[i])) extra = 0.04 * style.lineWidth
+            }
+            return reinforce(shape, weight + extra)
+          })
         : result,
     size,
     missing,

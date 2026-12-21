@@ -343,9 +343,16 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
             <button
               key={g.id}
               data-group={g.id}
+              data-conflict={g.conflict}
               className="drag-target"
               type="button"
               aria-label={'Move ' + groupLabels[g.id].toLowerCase()}
+              aria-description={
+                g.conflict &&
+                (g.conflict === 'pattern'
+                  ? 'May overlap the pattern.'
+                  : 'May overlap another item.')
+              }
               style={{
                 left: frame.w / 2 + view.x + (g.x - card.width / 2) * scale,
                 top: frame.h / 2 + view.y + (g.y - card.height / 2) * scale,
@@ -375,7 +382,10 @@ export function Stage({ composition, card, edit, flat, onFlat, expanded, onExpan
                 moveGroup(g, 0, 0, 'center-' + g.id)
               }}
             >
-              <span>{groupLabels[g.id]}</span>
+              <span>
+                {groupLabels[g.id]}
+                {g.conflict && ' · Check overlap'}
+              </span>
             </button>
           ))}
       </div>

@@ -1,7 +1,7 @@
 import type { Ink, PrintModel, Point, Shape } from '../print/model'
 import type { Card, Group } from './templates'
 import { getTemplate, groupLabels, paletteFor, maxRelief } from './templates'
-import { bounds, fitOffset, contrast, transform, type Bounds } from './geometry'
+import { bounds, fitOffset, contrast, touchesBox, transform, type Bounds } from './geometry'
 import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
@@ -15,6 +15,7 @@ export type PlacedGroup = Bounds & {
   min: Point
   max: Point
   innerRadius: number
+  conflict?: 'pattern' | 'content'
 }
 export type Composition = {
   model: PrintModel
@@ -197,8 +198,10 @@ export function compose(card: Card): Composition {
   const swap = card.swapSides && (!centered || card.qr)
   const align = centered ? 'center' : swap ? 'right' : 'left'
   const anchor = (x: number) => (swap ? width - x : x)
-  if (card.pattern && !card.qr)
-    art.accent = transform(getPattern(card.template), anchor(0), 0, swap ? -sx : sx, sy)
+  let motif =
+    card.pattern && !card.qr
+      ? transform(getPattern(card.template), anchor(0), 0, swap ? -sx : sx, sy)
+      : []
   const sideMark = template.layout === 'folio' || template.layout === 'emblem'
   const split = template.layout === 'split' || (card.qr && sideMark)
   const sideLogo = (!card.qr && sideMark) || template.layout === 'stack'
@@ -209,8 +212,19 @@ export function compose(card: Card): Composition {
     !(template.layout === 'emblem' && card.logoEnabled)
   const [mx, my, ms] = layout.logo
   const logoSize = ((ms * card.logoSize) / 100) * s
+  // Grow corner marks into the text column instead of across the edge
+  // of the reserved pattern or the QR quiet zone.
+  const logoRight =
+    template.layout === 'stack' && (template.id !== 'index' || card.qr)
+      ? (layout.x + layout.width) * sx
+      : template.id === 'draft' && motif.length
+        ? 78 * sx
+        : width - s
+  const logoTop = template.id === 'press' && motif.length ? 3.65 * sy : s
+  const logoX = anchor(Math.min(mx * sx, logoRight - logoSize / 2))
+  const logoY = Math.max(my * sy, logoTop + logoSize / 2)
   const logo = card.logoEnabled
-    ? mark(card.logo, anchor(mx * sx), my * sy, logoSize, card.name, card.font, card.upload?.shape)
+    ? mark(card.logo, logoX, logoY, logoSize, card.name, card.font, card.upload?.shape)
     : []
   const logoBox = bounds(logo)
   const x = anchor(layout.x * sx)
@@ -302,7 +316,10 @@ export function compose(card: Card): Composition {
         card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
           ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
           : size * s * bodyScale,
-      width: columnWidth,
+      width:
+        sideLogo && sideMark && logo.length
+          ? Math.min(columnWidth, logoGap - 1.65 * s)
+          : columnWidth,
       align,
     })
     row.missing.forEach((c) => missing.add(c))
@@ -329,13 +346,25 @@ export function compose(card: Card): Composition {
     const heading = column.find((row) => row.id === 'name')?.shapes || []
     add('logo', { [card.logoInk]: fitSideMark(logo, heading, top, s) })
   }
+  if (template.id === 'coast' && motif.length) {
+    // Let the waterline follow a tall heading without chasing manual drags.
+    // Rows which stop before the waves have no effect on this alignment.
+    let bottom = 0
+    for (const row of column) {
+      const box = bounds(row.shapes)
+      const edge = swap ? width - box.x : box.x + box.w
+      if (edge > 48 * sx) bottom = Math.max(bottom, row.bottom)
+    }
+    if (bottom > 20 * sy) motif = transform(motif, 0, bottom - 20 * sy)
+  }
   if (separator) {
     const contentBottom = column.at(-1)?.bottom
     if (contentBottom !== undefined && Number.isFinite(contactTop)) {
       const target = (contentBottom + contactTop) / 2
-      art.accent[0] = transform([art.accent[0]], 0, target - 33.74 * sy)[0]
-    } else art.accent.shift()
+      motif[0] = transform([motif[0]], 0, target - 33.74 * sy)[0]
+    } else motif.shift()
   }
+  art.accent.unshift(...motif)
   add('contacts', { text: lines, accent: icons })
   if (card.qr) {
     const { side } = qrDimensions(card)
@@ -418,6 +447,7 @@ export function compose(card: Card): Composition {
           inkBounds.get(a.id)?.some((p) => inkBounds.get(b.id)?.some((q) => overlaps(p, q))),
       )
     if (b) {
+      a.conflict = b.conflict = 'content'
       issues.push({
         level: 'warning',
         message:
@@ -425,6 +455,26 @@ export function compose(card: Card): Composition {
           ' and ' +
           groupLabels[b.id].toLowerCase() +
           ' may overlap. Reposition them in the flat view.',
+      })
+      break
+    }
+  }
+  if (motif.length) {
+    const elements = motif.map((shape) => ({ shape, box: bounds([shape]) }))
+    for (const group of groups) {
+      if (group.conflict) continue
+      const collision = elements.some(
+        ({ shape, box }) =>
+          overlaps(group, box) &&
+          inkBounds.get(group.id)?.some((part) => overlaps(part, box) && touchesBox(shape, part)),
+      )
+      if (!collision) continue
+      group.conflict = 'pattern'
+      issues.push({
+        level: 'warning',
+        message:
+          groupLabels[group.id] +
+          ' may overlap the pattern. Move it in Flat view or hide the pattern in Design.',
       })
       break
     }

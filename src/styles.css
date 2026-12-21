@@ -413,6 +413,10 @@ strong {
 .drag-target:not(:disabled):active {
   transform: none;
 }
+.drag-target[data-conflict] {
+  outline: 2px dashed #ff6837;
+  box-shadow: 0 0 0 6px #fff4;
+}
 .drag-target:focus-visible,
 .drag-target:active {
   outline: 1.5px solid var(--accent);

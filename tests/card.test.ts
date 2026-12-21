@@ -114,6 +114,18 @@ test('A locked palette keeps filament choices while a template changes the layou
     templates[2].colors,
   )
 })
+
+test('Placing content over a pattern warns without trimming it or changing the placement', () => {
+  const card: Card = { ...defaultCard, offsets: { logo: [58, 15] } }
+  const placed = compose(card)
+  const clear = compose({ ...card, pattern: false })
+  const logo = placed.groups.find((g) => g.id === 'logo')!
+  assert.equal(logo.conflict, 'pattern')
+  assert.deepEqual(logo.offset, [58, 15])
+  assert.equal(clear.groups.find((g) => g.id === 'logo')!.conflict, undefined)
+  assert.ok(placed.issues.some((i) => i.message.includes('overlap the pattern')))
+  assert.ok(!clear.issues.length)
+})
 test('Long, accented and mixed-alphabet names fit even when dragged past a card edge', () => {
   for (const preset of cardSizes) {
     const card: Card = {

@@ -49,6 +49,22 @@ test('Dragging, correcting overlaps, undo and precise placement share the same p
   await expect(button(page, 'Reset layout')).toHaveCount(0)
 })
 
+test('Flat view flags a logo over the pattern and clears the warning when the pattern is hidden', async ({page}) => {
+  await button(page, 'Flat view').click()
+  const logo = button(page, 'Move logo')
+  const start = await center(logo)
+  await drag(page,logo,start.x + 440, start.y + 83)
+  await expect(logo).toHaveAttribute('data-conflict','pattern')
+  await expect(page.getByText(/overlap the pattern/)).toBeVisible()
+  const custom = await center(logo)
+  await button(page,'Design').click()
+  await page.getByRole('switch',{name:'Template pattern'}).click()
+  await expect(logo).not.toHaveAttribute('data-conflict','pattern')
+  expect(await center(logo)).toEqual(custom)
+  await button(page,'Reset layout').click()
+  expect(await center(logo)).toEqual(start)
+})
+
 test('Camera rotation, zoom and full screen never alter the card', async ({ page }) => {
   const stage = page.locator('.canvas-area')
   const image = page.getByRole('img', { name: 'Preview for Alex Morgan' })

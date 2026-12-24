@@ -17,12 +17,6 @@ raised design brings the total thickness to 1.6 mm.
 when importing. STL files do not specify units. The single-color 3MF also records the
 dimensions and base color.
 
-**For a manual color change**, choose different colors for the base and the linked
-artwork. Add a filament change in your slicer immediately before the first raised layer.
-With a 1.2 mm base and uniform 0.2 mm layers, including the first layer, the base occupies
-layers 1–6. Change filament before layer 7. Check the layer preview if the first layer is
-thicker or the slicer uses variable layer heights.
-
 **For a multicolor 3MF**, import one assembly and check the part-to-spool mapping
 against **Export → Filament slots**. The order is base, text, then accent. An unused
 role takes no slot and matching colors share one slot. A flush inlay needs different
@@ -32,6 +26,68 @@ filaments in the same layers. Merging an inlay into one STL would produce a blan
 as parts of a single object. Keep their original positions. Each file represents a
 different filament. The included `README.txt` lists the names, colors and slot numbers.
 
+## One nozzle and two colors
+
+1. Choose **Raised**. Link the text and accent colors in **Design** to preview a single
+   filament change. The name, contact details, pattern, logo and QR all print in the
+   same second color.
+2. Under **Print → Single-nozzle print**, copy both layer heights from your slicer.
+   The first layer can be thicker than the rest. Use fixed layers, no raft, and the flat
+   back on the bed. **Fit to layers** adjusts the base and relief to whole layers when
+   needed. Check the proposed dimensions before applying them.
+3. Export **STL** and slice it as a single object. In the slicer preview, find the first
+   layer with the raised artwork. In OrcaSlicer, right-click that layer on the vertical
+   slider and add a pause. Re-slice and verify the pause before printing. The STL
+   itself stores only the shape.
+
+With a 1.2 mm base, 0.4 mm relief and 0.20 mm for both layer heights,
+layers 1–6 form the base. **Pause after layer 6 and before layer 7**. The last solid
+layer finishes at Z 1.2 mm, and the raised artwork prints at Z 1.4 and 1.6 mm.
+If the base ends between layers, PrintCard marks the pause as an estimate. Use the
+actual sliced paths to settle the layer number.
+
+## If letters break or disappear
+
+Open the project, enable **Print → Strengthen text** and match **Outer wall width**
+to the value in your slicer. The tested [Creality K1 process](https://github.com/OrcaSlicer/OrcaSlicer/blob/main/resources/profiles/Creality/process/0.20mm%20Standard%20%40Creality%20K1%20%280.4%20nozzle%29.json)
+used a 0.4 mm nozzle and 0.42 mm outer walls. Check your own profile, especially if
+you use a fork of OrcaSlicer.
+
+PrintCard gives fine strokes more material and keeps detached dots and accents apart.
+Long titles, company names and contact lines can wrap when they have room. A crowded
+layout can reduce the logo to preserve the type size. Check the preview and export a
+fresh STL or 3MF. Previously downloaded models keep their original geometry.
+
+![First raised layer in Classic mode. The original email, job title and contact icons have gaps. The strengthened version has continuous paths.](images/sliced-lettering.png)
+
+These are the toolpaths for layer 7 of the Contour sample, rendered from OrcaSlicer
+2.5.3 G-code using the K1 settings above and Classic walls. Both views use the same
+scale. The preview shows the width reported by the slicer. It cannot predict how
+filament will bond to the previous layer.
+
+- **If Preview shows missing strokes**, try **Quality → Wall generator → Arachne**
+  and slice again. If needed, enlarge the details, shorten the line or choose a heavier
+  font. Check the openings in letters like “a” and “e” as well as small dots.
+- **If Preview looks complete**, use **Print → Export test strip** to try just the
+  trouble spot. Pick the name, job title, company or contact block. It keeps the exact
+  outlines, base thickness and relief of your card. Print at 100% scale with the same
+  filament and settings. If strokes fail only on the printer, check flow and adhesion
+  before running a batch.
+
+### Check a sliced file
+
+Slice one raised STL or test strip face up, with no supports or raft. Export plain
+`.gcode` from OrcaSlicer, keep the matching project open, then use **Print → Check
+sliced G-code**. The reader runs locally and never edits the file or sends commands.
+It accepts files up to 16 MB with layer height comments such as `;Z:` or `;Z_HEIGHT:`.
+
+The reader finds the first layer above the continuous base and looks for a pause
+before the next extrusion. It recognizes `PAUSE`, `M600`, `M0`, `M1` and `M25`.
+Custom macros may go unrecognized. Check that your slicer and printer support the
+chosen pause. For a matching card or strip, step through the raised layers to check
+for lost strokes. If the lettering no longer matches, you can still zoom in on the
+actual paths. Always check the final preview in your slicer.
+
 ## Check before a batch
 
 1. Put the smooth back on the bed with the artwork facing up. Check the dimensions
@@ -40,9 +96,8 @@ different filament. The included `README.txt` lists the names, colors and slot n
    produce. The highlighted regions are an estimate for a constant-width line. A
    variable-width slicer can behave differently. For engraving, the check examines the
    plastic left between the cuts. For inlay, it checks each filament on the top surface.
-3. Review letters, punctuation and logo cutouts in the sliced layers. Enlarge small
-   text, shorten a line, or try **Outfit Bold** for the details. If strokes still vanish,
-   try a finer nozzle and re-slice.
+3. Review letters, punctuation and logo cutouts in the sliced layers. Verify the filament
+   slots or the manual pause.
 4. For QR codes, keep the four-cell clear border free of other artwork. Use a dark
    foreground and a light background. On dark stock, PrintCard builds the light field
    around the dark cells. Enlarge a dense code or replace a long vCard with a short URL.
@@ -109,10 +164,12 @@ relief, inlay, QR contacts and memory cleanup. To run the optional integration t
 set `ORCA_SLICER` to the executable. For example, on macOS run
 
 ```sh
-ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer npm test
+TEST_CATALOG=1 ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer npm test
 ```
 
-The tests use temporary OrcaSlicer data directories. They check part assignments,
-slice website and vCard samples with a 0.4 mm nozzle and 0.2 mm layers, then decode
-the top-layer paths at three image sizes. These checks cover the digital files.
-Physical results still depend on the printer, filament, settings and lighting.
+The tests use temporary OrcaSlicer data directories. They check part assignments and
+decode website and vCard QR codes from top-layer paths at three image sizes. With
+`TEST_CATALOG=1` they slice all 28 presets, two dense layouts and a test strip in Classic
+and Arachne. They compare the pause calculation with the first raised layer and check
+letter coverage and continuity on every raised layer. These checks cover digital
+files. Physical results depend on the printer, filament, settings and lighting.

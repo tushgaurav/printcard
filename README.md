@@ -24,7 +24,8 @@ artwork stay in the browser.
 | **Live 3D preview**       | Rotate, pinch and zoom a lit, tactile render of the actual relief, or switch to flat view and drag elements into place. |
 | **Three finishes**        | Use raised artwork in either color mode, engraving in single color or flush inlay in multicolor.                        |
 | **Slicer-ready exports**  | Watertight STL, multicolor 3MF with named parts and extruders, or a ZIP with one STL per filament.                      |
-| **Fine-detail check**     | Highlight narrow areas on the top layer using your slicer’s minimum line width.                                         |
+| **Stronger lettering**    | Adjust strokes to your slicer’s outer wall width, check fine details and print a full-size strip of one field.          |
+| **Single-nozzle print**   | Find the pause layer for a manual color change. Check the pause and lettering in your sliced G-code.                     |
 | **Filament estimate**     | Plan a batch by weight and length per spool, with adjustable filament diameter and density.                             |
 | **Outlined type**         | Choose from ten name fonts and four fonts for your title and contact details.                                           |
 | **Bring your own logo**   | Import PNG, JPEG, WebP or SVG. It's traced into a single printable silhouette, or pick one of 15 built-in marks.        |
@@ -83,7 +84,8 @@ a manual filament change, or Contact for a vCard QR code.
 To build the sample pack, install Chromium with `npx playwright install chromium`, then run
 `npm run package:samples`. This builds both editor packages and uses the offline editor to
 export `release/printcard-samples.zip` with editable projects, previews and print files.
-The script checks the exported meshes and decodes the contact QR from the flat PNG.
+It also saves `release/printcard-test-strip.stl`, a 45 × 18 mm sample of Contour’s contact
+details. The script checks the exported meshes and decodes the contact QR from the flat PNG.
 
 ## Editing a card
 
@@ -117,9 +119,23 @@ If a line uses a device font, its appearance can change on a different computer.
 For images, **Export → Image** offers a studio PNG, a straight-on PNG with transparent corners
 and an SVG with lettering converted to paths.
 
-> In **Print**, use **Check fine details** to find strokes and gaps that may disappear. Use
-> **Estimate filament** to plan material for a batch. Confirm the layer preview and spool
-> assignments in your slicer, then print and scan one sample before making copies.
+### Keep small letters intact
+
+**Print → Strengthen text** is on by default. Match **Outer wall width** to your slicer
+(we tested 0.42 mm with a 0.4 mm nozzle). Check the layout and export a fresh file when
+you reopen an older project. Use **Check fine details** to estimate which features could
+disappear. **Export test strip** saves a selected field at the size it will have on the card.
+
+### Two colors with one nozzle
+
+Choose **Raised** and enter your slicer’s first and regular layer heights under
+**Print → Single-nozzle print**. For a 1.2 mm base and 0.20 mm first and regular layers,
+add a pause **after layer 6, before layer 7** in the slicer. The first raised paths are at
+Z 1.4 mm. This assumes a face-up STL, fixed layer heights and no raft. All raised artwork
+prints in the second color.
+
+Use **Print → Check sliced G-code** to inspect the actual paths and pause in a plain
+OrcaSlicer file. Check one printed sample before making a batch.
 
 See [docs/printing.md](docs/printing.md) for how the geometry is built and what each format
 contains.
@@ -155,8 +171,8 @@ For the full template and slicer checks, run the optional suites below.
 npm run test:catalog   # every template, rendered and validated
 npm run test:layouts   # layout matrix across sizes, content and options
 
-# Verify the assembly and decode QR codes from OrcaSlicer toolpaths
-ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer npm test
+# Verify assemblies, QR codes, pause layers and lettering in both OrcaSlicer wall modes
+TEST_CATALOG=1 ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer npm test
 ```
 
 ## Built with

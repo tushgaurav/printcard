@@ -174,7 +174,49 @@ function strokeGain(face: TextStyle['face'], size: number, lineWidth?: number) {
   return Math.max(original, Math.min((lineWidth * 1.09 - size * stem) / 2, size * limit))
 }
 
-function reinforce(shape: Shape, distance: number) {
+// Offsetting a tight join can fold the contour back across itself. The
+// even-odd fill would turn that little loop into a slot through the join.
+function trimFolds(ring: Ring, distance: number): Ring {
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i],
+      b = ring[(i + 1) % ring.length]
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1]
+    const minX = Math.min(a[0], b[0]),
+      maxX = Math.max(a[0], b[0])
+    const minY = Math.min(a[1], b[1]),
+      maxY = Math.max(a[1], b[1])
+    for (let j = i + 2; j < ring.length - (i === 0 ? 1 : 0); j++) {
+      const c = ring[j],
+        d = ring[(j + 1) % ring.length]
+      if (
+        (c[0] < minX && d[0] < minX) ||
+        (c[0] > maxX && d[0] > maxX) ||
+        (c[1] < minY && d[1] < minY) ||
+        (c[1] > maxY && d[1] > maxY)
+      )
+        continue
+      const ex = d[0] - c[0],
+        ey = d[1] - c[1],
+        det = dx * ey - dy * ex
+      if (Math.abs(det) < 1e-10) continue
+      const x = c[0] - a[0],
+        y = c[1] - a[1]
+      const u = (x * ey - y * ex) / det,
+        v = (x * dy - y * dx) / det
+      if (u < 0 || u > 1 || v < 0 || v > 1) continue
+      const p: Point = [a[0] + u * dx, a[1] + u * dy]
+      const l = [p, ...ring.slice(i + 1, j + 1)]
+      const r = [p, ...ring.slice(j + 1), ...ring.slice(0, i + 1)]
+      const [small, large] = Math.abs(signedArea(l)) < Math.abs(signedArea(r)) ? [l, r] : [r, l]
+      if (large.length < 3 || Math.abs(signedArea(small)) > distance * distance * 8) continue
+      return trimFolds(large, distance)
+    }
+  }
+  return ring
+}
+
+function reinforce(shape: Shape, distance: number, horizontal: number, clean: boolean) {
   const areas = shape.map(signedArea)
   const outer = Math.sign(areas.reduce((a, b) => (Math.abs(a) > Math.abs(b) ? a : b)))
   return shape.map((ring) => {
@@ -185,7 +227,7 @@ function reinforce(shape: Shape, distance: number) {
       const d = outer / (Math.hypot(dx, dy) || 1)
       return [dy * d, -dx * d]
     })
-    return ring.map(([x, y], i): Point => {
+    const offset = ring.map(([x, y], i): Point => {
       const a = normals[(i + ring.length - 1) % ring.length],
         b = normals[i]
       // Clip projecting tips, but let the two inset edges meet at an
@@ -201,9 +243,10 @@ function reinforce(shape: Shape, distance: number) {
         )
         limit = clamp((2 * distance ** 2) / (distance ** 2 + (run * 0.85) ** 2), 0.02, limit)
       }
-      const factor = distance / Math.max(limit, dot)
-      return [x + (a[0] + b[0]) * factor, y + (a[1] + b[1]) * factor]
+      const factor = 1 / Math.max(limit, dot)
+      return [x + (a[0] + b[0]) * factor * horizontal, y + (a[1] + b[1]) * factor * distance]
     })
+    return clean ? trimFolds(offset, distance) : offset
   })
 }
 
@@ -285,20 +328,45 @@ export function lettering(
   const height = style.condense && !system ? Math.min(style.size, size * 1.16) : size
   const result = transform(shapes, x - (box.x + anchor * box.w) * size, y, size, height)
   for (const index of dots) result[index] = result[index].map(reinforceDot)
+  const protectedWidth =
+    style.lineWidth && style.lineWidth > 0.3 ? Math.min(style.lineWidth, size * 0.15) : 0
+  const printed = system
+    ? reinforceMarks(line, result[0], size)
+    : result.map((shape, i) => {
+        const char = chars[i]
+        let gain = weight
+        if (style.lineWidth && weight) {
+          if (style.face === 'bodoni' && /[AMNW4]/.test(char)) gain += 0.06 * style.lineWidth
+          if (style.face === 'detail' && /[wW]/.test(char)) gain += 0.04 * style.lineWidth
+        }
+        // On Plex Mono, give narrow joins extra material. The three stems of
+        // a small m share one cell, so reinforce its arches vertically and
+        // leave more room between the stems.
+        let horizontal = gain
+        if (protectedWidth && style.face === 'mono') {
+          if (size > 5 && /[ghmnr]/.test(char)) gain += 0.09 * protectedWidth
+          else if (size < 9 * protectedWidth && char === 'g') gain += 0.05 * protectedWidth
+          horizontal = gain
+          if (char === 'm' && size < 8.25 * protectedWidth) {
+            gain += 0.06 * protectedWidth
+            horizontal = Math.max(0, horizontal - 0.04 * protectedWidth)
+          }
+        }
+        const glyph = gain ? reinforce(shape, gain, horizontal, !!style.lineWidth) : shape
+        // Restore the dot clearance after growth, without widening the letter.
+        if (protectedWidth && /[ij]/.test(char) && glyph.length === 2) {
+          const parts = glyph.map((ring) => bounds([[ring]]))
+          const dot = parts[0].y < parts[1].y ? 0 : 1
+          const gap = parts[1 - dot].y - parts[dot].y - parts[dot].h
+          if (gap < protectedWidth * 0.29) {
+            const lift = protectedWidth * 0.45 - gap
+            glyph[dot] = glyph[dot].map(([x, y]) => [x, y - lift])
+          }
+        }
+        return glyph
+      })
   return {
-    shapes: system
-      ? reinforceMarks(line, result[0], size)
-      : weight
-        ? result.map((shape, i) => {
-            let extra = 0
-            if (style.lineWidth) {
-              if (style.face === 'bodoni' && /[AMNW4]/.test(chars[i]))
-                extra = 0.06 * style.lineWidth
-              if (style.face === 'detail' && /[wW]/.test(chars[i])) extra = 0.04 * style.lineWidth
-            }
-            return reinforce(shape, weight + extra)
-          })
-        : result,
+    shapes: printed,
     size,
     missing,
     system: !!system,

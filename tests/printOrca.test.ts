@@ -15,7 +15,7 @@ import { layerChange } from '../src/print/layers'
 import { inspectSlice } from '../src/print/sliced'
 import { checkLetters } from '../src/print/letterCoverage'
 import { qrPayload } from '../src/card/qr'
-import { defaultCard } from '../src/card/templates'
+import { applyTemplate, defaultCard, templates } from '../src/card/templates'
 import { loadFonts } from '../src/card/type'
 import { readSlicedQr } from './slicedQr'
 import { exportPrint } from '../src/print/export.ts'
@@ -122,11 +122,15 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
     }
   }
 
+  const designs = process.env.TEST_CATALOG
+    ? templates.map((template) => applyTemplate(defaultCard, template))
+    : [defaultCard]
   for (const generator of ['classic', 'arachne']) {
-    for (const strip of [false, true]) {
-      test(`Sliced ${strip ? 'contact strip' : 'card'} keeps lettering using ${generator} and agrees with the manual swap`, async () => {
+    for (const design of [...designs, null]) {
+      const strip = design === null
+      test(`Sliced ${design?.template ?? 'contact strip'} keeps lettering using ${generator} and agrees with the manual swap`, async () => {
         await loadFonts(async (url) => Uint8Array.from(readFileSync('public' + url)).buffer)
-        const card = compose(defaultCard)
+        const card = compose(design ?? defaultCard)
         const model = strip
           ? testStrip(
               card.model,

@@ -90,7 +90,10 @@ export function nameBlock(
     card.nameSize > 100
       ? style.size * 0.92
       : Math.min(style.size * 0.8, (5.58 * scale * card.nameSize) / 100)
-  const fitting = single.size >= threshold
+  // Give high-contrast Bodoni room to keep the hairlines on its lowercase
+  // joins. An explicit one-line name still wins.
+  const joinLimit = style.face === 'bodoni' ? (style.lineWidth ?? 0) * 15.5 : 0
+  const fitting = single.size >= Math.max(threshold, joinLimit)
   if (
     words.length < 2 ||
     card.nameLines === 'one' ||

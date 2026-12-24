@@ -41,8 +41,8 @@ test('Edges and centers snap to their nearest counterpart, preserving sub-tenth 
 })
 
 test('Free dragging bypasses guides, and a vertical move never shifts sideways', () => {
-  const free = alignDrag(logo, groups, card, [16.2, 15.2], 0)
-  assert.deepEqual(free, { offset: [16.2, 15.2], guides: [] })
+  const free = alignDrag(logo, groups, card, [16.235, 15.218], 0)
+  assert.deepEqual(free, { offset: [16.235, 15.218], guides: [] })
   const vertical = alignDrag(logo, [logo, { ...name, x: 6.25 }], card, [0, 4.1], 0.5)
   assert.deepEqual(vertical, { offset: [0, 4.1], guides: [] })
 })
@@ -52,4 +52,13 @@ test('Guides never claim alignment after a rounded corner limits placement', () 
   const result = alignDrag(corner, [corner, { ...name, x: 1 }], card, [-5, -4], 0.5)
   assert.ok(result.offset[0] > -5 && result.offset[1] > -4)
   assert.deepEqual(result.guides, [])
+})
+
+test('A nearby text edge cannot pull a logo off the centre of the card', () => {
+  const text = { ...name, x: 6.3, w: 40.55 }
+  const near = alignDrag(logo, [logo, text], card, [32.72, 18.5], 0.4)
+  assert.equal(near.offset[0], 32.5)
+  assert.equal(near.guides[0].at, 42.5)
+  const right = alignDrag(logo, [logo, text], card, [32.85, 18.5], 0.4)
+  assert.equal(right.guides[0].at, text.x + text.w)
 })

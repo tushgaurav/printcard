@@ -36,6 +36,9 @@ function matchAxis(
     match = { offset: Math.abs(offset) < 1e-8 ? 0 : offset, at, target }
   }
   consider(center, 0.5)
+  // Keep the card centre accessible when another edge is only a few
+  // pixels away. The outer part of the snap range still favours that edge.
+  if (match && closest <= tolerance * 0.75) return match
   for (const other of groups) {
     if (other.id === group.id) continue
     for (const fraction of [0, 1, 0.5]) {
@@ -59,8 +62,9 @@ export function alignDrag(
   const matches = axes.map((i) =>
     matchAxis(group, groups, i, dimensions[i] / 2, delta[i], tolerance),
   )
-  const requested = (i: Axis) =>
-    matches[i]?.offset ?? group.offset[i] + Math.round(delta[i] * 10) / 10
+  // Pointer coordinates can already be rounded to whole pixels by the
+  // browser. A second rounding in mm causes visible jumps at high zoom.
+  const requested = (i: Axis) => matches[i]?.offset ?? group.offset[i] + delta[i]
   const offset = fitOffset(group.min, group.max, [requested(0), requested(1)], group.innerRadius)
   const guides: Guide[] = []
   for (const axis of axes) {

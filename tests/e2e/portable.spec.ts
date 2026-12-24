@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { fixture } from '../slicedFixture'
 import { read3mf, analyzeMesh } from '../../src/print/inspect'
 
 test('The portable editor traces a logo, measures filament and exports locally without a server', async ({
@@ -33,6 +34,17 @@ test('The portable editor traces a logo, measures filament and exports locally w
   })
   await click('Use logo')
   await click('Print')
+  await click('Check sliced G-code')
+  await page
+    .getByRole('dialog')
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'card.gcode',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(fixture({ before: 7 })),
+    })
+  await expect(page.getByText('Pause detected before layer 7')).toBeVisible()
+  await click('Close dialog')
   await click('Estimate filament')
   const estimate = page.getByRole('table', { name: 'Estimated filament by slot' })
   await expect(estimate).toHaveAttribute('aria-busy', 'false')

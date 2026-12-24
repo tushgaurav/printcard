@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
+import { fixture } from '../slicedFixture'
 import { PNG } from 'pngjs'
 import jsQR from 'jsqr'
 import { analyzeMesh, read3mf, readStl } from '../../src/print/inspect'
@@ -117,6 +118,52 @@ test('One-nozzle settings and STL export agree on the pause, including a differe
   await expect(height).toHaveValue('0.16')
   await expect(panel.getByRole('spinbutton', { name: 'First layer height' })).toHaveValue('0.24')
   await expect(result).toContainText('Pause before layer 8')
+})
+
+test('Sliced G-code shows the actual pause, layer paths and file errors without changing the project', async ({
+  page,
+}) => {
+  await click(page, 'Print')
+  await click(page, 'Check sliced G-code')
+  const dialog = page.getByRole('dialog', { name: 'Check sliced G-code' })
+  const load = async (text: string) => {
+    await dialog
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'test.gcode', mimeType: 'text/plain', buffer: Buffer.from(text) })
+  }
+  await load('unreadable')
+  await expect(dialog.getByRole('alert')).toContainText('plain .gcode')
+  await load(fixture({ count: 4 }))
+  await expect(dialog.getByText('Pause before layer 5')).toBeVisible()
+  await expect(dialog.getByText(/No pause detected/)).toBeVisible()
+  await expect(dialog.getByText(/No matching lettering/)).toBeVisible()
+  const canvas = dialog.locator('canvas')
+  await expect(canvas).toBeVisible()
+  expect(
+    await canvas.evaluate((el: HTMLCanvasElement) => {
+      const ctx = el.getContext('2d')!
+      const pixel = (x: number, y: number) =>
+        ctx.getImageData(Math.round((x / 85) * el.width), Math.round((y / 55) * el.height), 1, 1)
+          .data[0]
+      return pixel(6, 13) > 200 && pixel(9, 13) < 50
+    }),
+  ).toBe(true)
+  const pane = dialog.getByRole('region', { name: 'Sliced layer preview' })
+  await dialog.getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(() => pane.evaluate((e) => e.scrollWidth / e.clientWidth)).toBeCloseTo(2, 1)
+  await click(page, 'Next artwork layer')
+  await expect(dialog.getByText(/Layer 6 of 6/)).toBeVisible()
+  await expect(button(page, 'Next artwork layer')).toBeDisabled()
+  await click(page, 'Previous artwork layer')
+  await expect(dialog.getByText(/Layer 5 of 6/)).toBeVisible()
+  await load(fixture({ before: 6 }))
+  await expect(dialog.getByText(/Found a pause before layer 6/)).toBeVisible()
+  await load(fixture({ before: 7 }))
+  await expect(dialog.getByText('Pause detected before layer 7')).toBeVisible()
+  await expect(dialog.getByText(/Found a pause before layer 6/)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Check sliced G-code')).toBeFocused()
+  await expect(button(page, 'Undo')).toBeDisabled()
 })
 
 test('Test strips keep the exact outlines, depth and manual swap without editing the card', async ({

@@ -1697,6 +1697,7 @@ body:has(.modal) .toast {
   min-width: 46px;
 }
 .detail-viewport {
+  margin-inline: auto;
   border-radius: 10px;
   background: #eeeff1;
   width: 100%;
@@ -1713,9 +1714,113 @@ body:has(.modal) .toast {
 .detail-viewport[data-zoomed='true']:active {
   cursor: grabbing;
 }
-.detail-viewport svg {
+.detail-sheet svg,
+.detail-sheet canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   display: block;
   pointer-events: none;
+}
+.slice-intro {
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+  color: #4d5057;
+}
+.slice-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #f8f8f9;
+  border: 1px dashed #c3c5ca;
+  border-radius: 12px;
+  width: 100%;
+  min-height: 150px;
+  gap: 3px;
+  margin: 18px 0 12px;
+  font-size: 14px;
+  font-weight: 590;
+}
+.slice-drop svg {
+  color: #646970;
+  margin-bottom: 9px;
+}
+.slice-drop span {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 430;
+}
+.slice-drop > * {
+  pointer-events: none;
+}
+button.slice-drop:is(:hover, [data-over='true']) {
+  background: #f1f1f3;
+  border-color: #858991;
+}
+.slice-modal .error-text {
+  margin-bottom: 12px;
+}
+.slice-file {
+  font-size: 13px;
+  color: var(--subtle);
+  margin: -4px 0 14px;
+}
+.slice-file button {
+  min-height: 28px;
+}
+.slice-modal .slice-advice,
+.slice-modal .notice {
+  margin-top: 10px;
+}
+.slice-modal .detail-toolbar {
+  margin: 14px 0 10px;
+}
+.slice-layers {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: -6px;
+  font-size: 13px;
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+}
+.slice-layers span span {
+  color: var(--subtle);
+  font-weight: 445;
+}
+.slice-layers span span::before {
+  content: ' · ';
+}
+.slice-modal .pause-instructions span {
+  text-wrap: balance;
+}
+.slice-modal .detail-viewport {
+  background: #242527;
+}
+.slice-modal .detail-results i {
+  background: var(--accent);
+}
+@media (max-width: 520px) {
+  .slice-layers {
+    font-size: 12px;
+    gap: 4px;
+    text-align: center;
+    line-height: 1.35;
+  }
+  .slice-layers span span {
+    display: block;
+  }
+  .slice-layers span span::before {
+    content: none;
+  }
+  .slice-layers .icon-button {
+    width: 29px;
+  }
+  .slice-modal .pause-instructions .layer-stack {
+    width: 38px;
+  }
 }
 .detail-results {
   gap: 10px;

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { layerChange, type LayerChange } from '../print/layers'
 import type { PrintModel } from '../print/model'
 import type { PanelProps } from './ContentPanel'
 import { NumberInput } from './Controls'
 
-function Stack({ plan }: { plan: LayerChange }) {
+export function Stack({ plan }: { plan: Pick<LayerChange, 'total' | 'after'> }) {
   // Keep the layer boundary readable even with unusually thin layers.
   const h = 32 / plan.total
   const y = 36 - plan.after * h
@@ -53,9 +53,9 @@ export function PauseInstructions({ plan }: { plan: LayerChange }) {
   )
 }
 
-type Props = PanelProps & { model: PrintModel; compact?: boolean }
+type Props = PanelProps & { model: PrintModel; compact?: boolean; children?: ReactNode }
 
-export function ManualChange({ model, card, edit, compact }: Props) {
+export function ManualChange({ model, card, edit, compact, children }: Props) {
   const [open, setOpen] = useState(false)
   const plan = layerChange(model, card)
   if (!plan) return null
@@ -121,6 +121,7 @@ export function ManualChange({ model, card, edit, compact }: Props) {
           Fit to layers · {fit.thickness} mm base + {fit.relief} mm artwork
         </button>
       )}
+      {children}
     </section>
   )
 }

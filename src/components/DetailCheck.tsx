@@ -1,12 +1,13 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, Info, LoaderCircle, Minus, Plus, ScanLine } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { Check, Info, LoaderCircle, ScanLine } from 'lucide-react'
 import { pathString } from '../card/svg'
-import { bounds, clamp, signedArea } from '../card/geometry'
+import { bounds, signedArea } from '../card/geometry'
 import type { Composition, TextField } from '../card/compose'
 import { groupLabels } from '../card/templates'
 import type { PrintModel } from '../print/model'
 import { usePrintAnalysis } from '../editor/usePrintAnalysis'
-import { IconButton, Modal, NumberInput } from './Controls'
+import { Modal, NumberInput } from './Controls'
+import { ZoomablePreview } from './ZoomablePreview'
 
 type CheckProps = { model: PrintModel; lineWidth: number }
 
@@ -68,91 +69,35 @@ export function TextWarning({
 
 function CheckDialog({ model, lineWidth, onClose }: CheckProps & { onClose: () => void }) {
   const [width, setWidth] = useState(lineWidth)
-  const [zoom, setZoom] = useState(1)
   const [show, setShow] = useState(true)
   const report = usePrintAnalysis(model, { format: 'detail', width })
   const clip = useId()
-  const pane = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; y: number } | null>(null)
-  const focus = useRef({ x: 0.5, y: 0.5 })
   const { width: w, height: h, radius } = model
   const artwork = useMemo(() => [...model.art.accent, ...model.art.text].map(pathString), [model])
   const marks = useMemo(() => report?.highlights?.map(pathString), [report])
-  const changeZoom = (level: number, x?: number, y?: number) => {
-    const el = pane.current!
-    focus.current = {
-      x: (el.scrollLeft + (x ?? el.clientWidth / 2)) / el.scrollWidth,
-      y: (el.scrollTop + (y ?? el.clientHeight / 2)) / el.scrollHeight,
-    }
-    setZoom(clamp(level, 1, 5))
-  }
-  useLayoutEffect(() => {
-    const el = pane.current!
-    el.scrollLeft = focus.current.x * el.scrollWidth - el.clientWidth / 2
-    el.scrollTop = focus.current.y * el.scrollHeight - el.clientHeight / 2
-  }, [zoom])
   return (
     <Modal title="Fine detail check" className="detail-modal" onClose={onClose}>
       <div className="modal-body">
-        <div className="row detail-toolbar">
-          <label>
-            Line width
-            <NumberInput
-              label="Line width"
-              value={width}
-              min={0.05}
-              max={2}
-              step={0.01}
-              arrowStep={0.05}
-              unit="mm"
-              onChange={setWidth}
-            />
-          </label>
-          <div className="detail-zoom">
-            <IconButton label="Zoom out" disabled={zoom === 1} onClick={() => changeZoom(zoom - 1)}>
-              <Minus size={16} />
-            </IconButton>
-            <button aria-label={zoom * 100 + '%, fit card'} onClick={() => changeZoom(1)}>
-              {zoom * 100}%
-            </button>
-            <IconButton label="Zoom in" disabled={zoom === 5} onClick={() => changeZoom(zoom + 1)}>
-              <Plus size={16} />
-            </IconButton>
-          </div>
-        </div>
-        <div
-          ref={pane}
-          className="detail-viewport"
-          data-zoomed={zoom > 1}
-          style={{ aspectRatio: w / h }}
-          role="region"
-          aria-label="Top layer preview"
-          tabIndex={zoom > 1 ? 0 : -1}
-          onDoubleClick={(e) => {
-            const bounds = e.currentTarget.getBoundingClientRect()
-            changeZoom(zoom === 1 ? 3 : 1, e.clientX - bounds.left, e.clientY - bounds.top)
-          }}
-          onPointerDown={(e) => {
-            if (zoom === 1 || e.pointerType === 'touch' || e.button !== 0) return
-            const el = e.currentTarget
-            el.setPointerCapture(e.pointerId)
-            drag.current = { x: el.scrollLeft + e.clientX, y: el.scrollTop + e.clientY }
-          }}
-          onPointerMove={(e) => {
-            if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-            e.currentTarget.scrollLeft = drag.current.x - e.clientX
-            e.currentTarget.scrollTop = drag.current.y - e.clientY
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null
-          }}
+        <ZoomablePreview
+          label="Top layer preview"
+          aspect={w / h}
+          controls={
+            <label>
+              Line width
+              <NumberInput
+                label="Line width"
+                value={width}
+                min={0.05}
+                max={2}
+                step={0.01}
+                arrowStep={0.05}
+                unit="mm"
+                onChange={setWidth}
+              />
+            </label>
+          }
         >
-          <svg
-            style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
-            viewBox={[-1, -1, w + 2, h + 2].join(' ')}
-            fillRule="evenodd"
-            aria-hidden
-          >
+          <svg viewBox={[-1, -1, w + 2, h + 2].join(' ')} fillRule="evenodd" aria-hidden>
             <defs>
               <clipPath id={clip}>
                 <rect width={w} height={h} rx={radius} />
@@ -187,7 +132,7 @@ function CheckDialog({ model, lineWidth, onClose }: CheckProps & { onClose: () =
               ) : null}
             </g>
           </svg>
-        </div>
+        </ZoomablePreview>
         <div className="row detail-results">
           <p role="status">
             {report?.error ? (

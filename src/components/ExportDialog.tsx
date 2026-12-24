@@ -362,13 +362,19 @@ export function PrintGuide({
           )}
         </section>
         <section>
-          <h3>Check the layers</h3>
+          <h3>Keep small text legible</h3>
           <p>
-            Lay the smooth back on the build plate. Choose a layer height that divides the base and
-            detail heights evenly. Check the sliced letters and icons for gaps. Try a finer nozzle
-            or larger type if strokes disappear. In OrcaSlicer, try the Arachne wall generator and
-            inspect the lettering in Preview.
+            In Print, turn on Strengthen text and match the outer wall width in your slicer. Use
+            Export test strip to try the smallest line at its real size. Place the smooth back on
+            the bed. If you see gaps in Preview, try Arachne walls or enlarge the text.
           </p>
+          {plan && (
+            <p>
+              For a raised STL, export the sliced G-code from OrcaSlicer. Open Print → Check sliced
+              G-code to inspect each raised layer and verify the pause. The file stays on your
+              device.
+            </p>
+          )}
           <p>
             Print one sample first. For a QR code, use high contrast and scan the sample before
             printing a batch.

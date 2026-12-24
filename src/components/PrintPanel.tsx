@@ -9,6 +9,7 @@ import { FilamentEstimate } from './FilamentEstimate'
 import type { PanelProps } from './ContentPanel'
 import type { Finish } from '../print/model'
 import { ManualChange } from './LayerChange'
+import { SlicedCheck } from './SlicedCheck'
 
 const finishDetails: Record<Finish, string> = {
   raised:
@@ -60,7 +61,9 @@ export function PrintPanel({
             : finishDetails[card.finish]}
         </p>
       </section>
-      <ManualChange card={card} edit={edit} model={composition.model} />
+      <ManualChange card={card} edit={edit} model={composition.model}>
+        <SlicedCheck card={card} composition={composition} />
+      </ManualChange>
       <section className="section">
         <div className="row">
           <h2>Strengthen text</h2>

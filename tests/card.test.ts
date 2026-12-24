@@ -283,6 +283,43 @@ test('A 0.42 mm wall can follow the default lettering, contact symbols and a wra
   assert.ok(contacts.h > 17)
 })
 
+test('Long titles and organizations wrap without shortening the printed text or vCard', () => {
+  const card = {
+    ...defaultCard,
+    name: 'Dana Lee',
+    role: 'Senior Director, Strategy & Communications',
+    company: 'Museum of Science and Industry',
+  }
+  const single = compose({ ...card, strengthenText: false })
+  const wrapped = compose(card)
+  assert.ok(single.minType < 2.5 && wrapped.minType > 3)
+  assert.equal(wrapped.lettering.length, single.lettering.length)
+  assert.deepEqual(wrapped.issues, [])
+  for (const id of ['role', 'company']) {
+    assert.ok(single.groups.find((g) => g.id === id)!.h < 3)
+    assert.ok(wrapped.groups.find((g) => g.id === id)!.h > 5)
+  }
+  const payload = qrPayload({ ...card, qrMode: 'vcard' })
+  assert.ok(payload.includes('TITLE:Senior Director\\, Strategy & Communications\r\n'))
+  assert.ok(payload.includes('ORG:' + card.company + '\r\n'))
+})
+
+test('Strengthening small type leaves a gap below each detached dot and accent', () => {
+  for (const char of ['i', 'j', 'ó', 'ü', 'Á']) {
+    const { shapes } = lettering(char, 0, 5, {
+      face: 'detail',
+      size: 3.7,
+      width: 20,
+      lineWidth: 0.42,
+    })
+    const boxes = shapes[0].map((ring) => bounds([[ring]]))
+    const body = boxes.reduce((a, b) => (a.h > b.h ? a : b))
+    const marks = boxes.filter((box) => box.y < body.y)
+    assert.equal(marks.length, char === 'ü' ? 2 : 1, char)
+    for (const mark of marks) assert.ok(body.y - mark.y - mark.h > 0.12, char)
+  }
+})
+
 test('All detail fonts keep the sample contact strokes connected at a 0.3 mm line width', async () => {
   for (const { id: bodyFont, label } of detailFonts) {
     const { model } = compose({

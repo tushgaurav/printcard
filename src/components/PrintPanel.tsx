@@ -87,7 +87,7 @@ export function PrintPanel({
         </label>
         <p className="hint">
           {card.strengthenText
-            ? 'Thickens fine strokes and wraps long contact lines when space allows.'
+            ? 'Thickens fine strokes and wraps long text when space allows.'
             : 'Turn on to thicken fine strokes and give small letters more room.'}{' '}
           Match the outer wall width in your slicer. Try Arachne for small letters.
         </p>

@@ -260,6 +260,32 @@ function reinforceDot(ring: Ring) {
   return signedArea(ring) < 0 ? dot.reverse() : dot
 }
 
+// Give dots and detached accents their clearance back after increasing
+// stroke weight. Use the original contours to distinguish marks from holes.
+function separateMarks(source: Shape, glyph: Shape, lineWidth: number) {
+  if (source.length < 2) return
+  const areas = source.map((ring) => Math.abs(signedArea(ring)))
+  const main = areas.indexOf(Math.max(...areas))
+  const body = bounds([[source[main]]])
+  const printed = bounds([[glyph[main]]])
+  const above: number[] = [],
+    below: number[] = []
+  source.forEach((ring, i) => {
+    if (i === main) return
+    const b = bounds([[ring]])
+    if (b.y + b.h <= body.y) above.push(i)
+    if (b.y >= body.y + body.h) below.push(i)
+  })
+  for (const ids of [above, below]) {
+    if (!ids.length) continue
+    const b = bounds([ids.map((i) => glyph[i])])
+    const gap = ids === above ? printed.y - b.y - b.h : b.y - printed.y - printed.h
+    if (gap >= lineWidth * 0.29) continue
+    const dy = (lineWidth * 0.45 - gap) * (ids === above ? -1 : 1)
+    for (const i of ids) glyph[i] = glyph[i].map(([x, y]) => [x, y + dy])
+  }
+}
+
 /** x is the alignment anchor, y the baseline. Fit by optical ink width. */
 export function lettering(
   text: string,
@@ -339,6 +365,12 @@ export function lettering(
           if (style.face === 'bodoni' && /[AMNW4]/.test(char)) gain += 0.06 * style.lineWidth
           if (style.face === 'detail' && /[wW]/.test(char)) gain += 0.04 * style.lineWidth
         }
+        // The shoulder is narrower than the main stem in these letters.
+        if (protectedWidth && style.face === 'sans' && /[hmnu]/.test(char))
+          gain = Math.max(
+            gain,
+            Math.min(0.09 * protectedWidth, (1.07 * protectedWidth - size * 0.066) / 2),
+          )
         // On Plex Mono, give narrow joins extra material. The three stems of
         // a small m share one cell, so reinforce its arches vertically and
         // leave more room between the stems.
@@ -353,16 +385,8 @@ export function lettering(
           }
         }
         const glyph = gain ? reinforce(shape, gain, horizontal, !!style.lineWidth) : shape
-        // Restore the dot clearance after growth, without widening the letter.
-        if (protectedWidth && /[ij]/.test(char) && glyph.length === 2) {
-          const parts = glyph.map((ring) => bounds([[ring]]))
-          const dot = parts[0].y < parts[1].y ? 0 : 1
-          const gap = parts[1 - dot].y - parts[dot].y - parts[dot].h
-          if (gap < protectedWidth * 0.29) {
-            const lift = protectedWidth * 0.45 - gap
-            glyph[dot] = glyph[dot].map(([x, y]) => [x, y - lift])
-          }
-        }
+        if (protectedWidth && (/[ij]/.test(char) || char.normalize('NFD') !== char))
+          separateMarks(shape, glyph, protectedWidth)
         return glyph
       })
   return {

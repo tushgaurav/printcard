@@ -125,10 +125,32 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
   const designs = process.env.TEST_CATALOG
     ? templates.map((template) => applyTemplate(defaultCard, template))
     : [defaultCard]
+  if (process.env.TEST_CATALOG) {
+    designs.push(
+      {
+        ...defaultCard,
+        name: 'Dana Lee',
+        role: 'Senior Director, Strategy & Communications',
+        company: 'Museum of Science and Industry',
+      },
+      {
+        ...defaultCard,
+        name: 'Karthik Venkataraman',
+        role: 'Software Development Engineer',
+        company: 'Manufacturing Lab',
+        contacts: [
+          { type: 'email', value: 'karthik.venkataraman@example.com' },
+          { type: 'phone', value: '+91 89123 45678' },
+          { type: 'address', value: 'Bengaluru, India' },
+        ],
+      },
+    )
+  }
   for (const generator of ['classic', 'arachne']) {
     for (const design of [...designs, null]) {
       const strip = design === null
-      test(`Sliced ${design?.template ?? 'contact strip'} keeps lettering using ${generator} and agrees with the manual swap`, async () => {
+      const label = design ? `${design.template} for ${design.name}` : 'contact strip'
+      test(`Sliced ${label} keeps lettering using ${generator} and agrees with the manual swap`, async () => {
         await loadFonts(async (url) => Uint8Array.from(readFileSync('public' + url)).buffer)
         const card = compose(design ?? defaultCard)
         const model = strip

@@ -6,7 +6,14 @@ import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
 import { qrArt, qrDimensions } from './qr'
-import { contactRows, fitColumn, fitSideMark, nameBlock, type ColumnItem } from './layout'
+import {
+  contactRows,
+  fitColumn,
+  fitSideMark,
+  labelBlock,
+  nameBlock,
+  type ColumnItem,
+} from './layout'
 
 export type Issue = { level: 'error' | 'warning'; message: string }
 export type TextField = { id: Exclude<Group, 'qr' | 'logo'>; art: PrintModel['art'] }
@@ -335,17 +342,23 @@ export function compose(card: Card): Composition {
   const identity: ColumnItem[] = [{ id: 'name', shapes: name.shapes, size: name.size }]
   const roleY = (layout.roleY + shiftY) * sy
   const addLabel = (id: 'role' | 'company', y: number, size: number) => {
-    const row = lettering(card[id], x, y, {
-      ...detailStyle,
-      size:
-        card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
-          ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
-          : size * s * bodyScale,
-      width:
-        sideLogo && sideMark && logo.length
-          ? Math.min(columnWidth, logoGap - 1.65 * s)
-          : columnWidth,
-    })
+    const row = labelBlock(
+      card[id],
+      x,
+      y,
+      {
+        ...detailStyle,
+        size:
+          card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
+            ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
+            : size * s * bodyScale,
+        width:
+          sideLogo && sideMark && logo.length
+            ? Math.min(columnWidth, logoGap - 1.65 * s)
+            : columnWidth,
+      },
+      s,
+    )
     row.missing.forEach((c) => missing.add(c))
     if (row.system) usesSystemType = true
     identity.push({ id, shapes: row.shapes, size: row.size })
@@ -360,7 +373,7 @@ export function compose(card: Card): Composition {
   }
   const top = (template.id === 'atelier' && card.pattern ? 4.95 : 4.45) * sy
   const bottom = Math.min(50 * sy, contactTop - (separator ? 3.3 : 1.85) * s)
-  const column = fitColumn(identity, x, top, bottom, s)
+  const column = fitColumn(identity, x, top, bottom, s, protect)
   let nameSize = 0
   for (const row of column) {
     if (row.id === 'name') nameSize = row.size || 0

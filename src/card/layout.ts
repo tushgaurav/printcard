@@ -101,11 +101,49 @@ export function nameBlock(
   ) {
     return { ...single, lines: 1 }
   }
+  return splitText(words, x, baseline, style, firstWidth, scale) ?? { ...single, lines: 1 }
+}
+
+/** At contact sizes, use a word boundary for long titles and organizations.
+ * Preserve the original text for vCards and never wrap an unbroken word. */
+export function labelBlock(
+  value: string,
+  x: number,
+  baseline: number,
+  style: TextStyle,
+  scale: number,
+) {
+  const single = lettering(value, x, baseline, style)
+  const minimum = Math.min(style.size * 0.9, (style.lineWidth ?? 0) * 7)
+  if (!style.condense || single.size >= minimum || !/\s/.test(value.trim())) return single
+  const wrapped = splitText(
+    value.trim().split(/\s+/),
+    x,
+    baseline,
+    {
+      ...style,
+      condense: false,
+      size: Math.min(style.size, Math.max(3.35 * scale, minimum)),
+    },
+    style.width,
+    scale,
+  )
+  return wrapped && wrapped.size > single.size * 1.15 ? wrapped : single
+}
+
+function splitText(
+  words: string[],
+  x: number,
+  baseline: number,
+  style: TextStyle,
+  firstWidth: number,
+  scale: number,
+) {
   const [first, second] = breakName(words, style, firstWidth)
   const a = lettering(first, x, 0, { ...style, width: firstWidth })
   const b = lettering(second, x, baseline, style)
   const size = Math.min(a.size, b.size)
-  if (!a.shapes.length || !b.shapes.length) return { ...single, lines: 1 }
+  if (!a.shapes.length || !b.shapes.length) return null
   const top = a.size === size ? a : lettering(first, x, 0, { ...style, size, width: firstWidth })
   const bottom = b.size === size ? b : lettering(second, x, baseline, { ...style, size })
   const box = bounds(top.shapes)
@@ -129,6 +167,7 @@ export function fitColumn(
   top: number,
   bottom: number,
   unit: number,
+  protectType: boolean,
 ) {
   const rows = items
     .filter((item) => item.shapes.length)
@@ -144,7 +183,21 @@ export function fitColumn(
     rows[i].gap = unit * (a === 'logo' || b === 'logo' ? 1.55 : a === 'name' ? 0.96 : 0.65)
   }
   const gap = rows.reduce((sum, r) => sum + r.gap, 0)
-  const height = rows.reduce((sum, r) => sum + r.box.h, 0)
+  let height = rows.reduce((sum, r) => sum + r.box.h, 0)
+  const overflow = height + gap - (bottom - top)
+  const logo = rows.find((r) => r.id === 'logo')
+  // A wrapped name and two long labels can exhaust the remaining column.
+  // Shrink a large mark first so the letters keep their physical strokes.
+  if (protectType && logo && overflow > 0) {
+    const box = logo.box
+    const reduction = Math.min(overflow, box.h * 0.35, box.h - 4.5 * unit, 4 * unit)
+    if (reduction > 0) {
+      const k = 1 - reduction / box.h
+      logo.shapes = transform(logo.shapes, anchor * (1 - k), (box.y + box.h / 2) * (1 - k), k)
+      logo.box = bounds(logo.shapes)
+      height -= reduction
+    }
+  }
   const scale = Math.min(1, (bottom - top - gap) / Math.max(height, 0.01))
   let limit = bottom
   for (let i = rows.length - 1; i >= 0; i--) {

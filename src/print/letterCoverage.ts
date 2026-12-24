@@ -8,76 +8,116 @@ export type LetterCheck = {
   gaps: Bounds[][]
 }
 
-// Orca rounds sharp tips and varies line width along a path. Allow a small
-// margin before calling part of a contour missing. This is a visual aid for
-// finding dropped strokes, not an assessment of flow or layer adhesion.
-const tolerance = 0.14
+// A single thin join can break while almost the entire letter survives.
+// Rasterize just one glyph at a time. Bits 1 and 2 hold the intended ink
+// and the sliced extrusion paths in the same physical coordinate system.
+const resolution = 32 // samples per mm
+const minimumArea = 0.03 * resolution ** 2
+type Budget = { left: number }
 
-function covers(paths: Float32Array, i: number, x: number, y: number) {
-  const dx = paths[i + 2] - paths[i]
-  const dy = paths[i + 3] - paths[i + 1]
-  const u = x - paths[i]
-  const v = y - paths[i + 1]
-  const t = clamp((u * dx + v * dy) / (dx * dx + dy * dy || 1), 0, 1)
-  const r = paths[i + 4] / 2 + tolerance
-  return (u - t * dx) ** 2 + (v - t * dy) ** 2 <= r * r
+// Count separate regions that overlap the design. The empty border on
+// the mask keeps the four neighbours in bounds. Comparing both masks
+// preserves intentional separate pieces such as the dot of an i.
+function measure(mask: Uint8Array, width: number, bit: number, queue: Int32Array) {
+  let count = 0
+  let area = 0
+  const visited = bit << 2
+  const test = bit | visited
+  for (let i = 0; i < mask.length; i++) {
+    if ((mask[i] & test) !== bit) continue
+    let end = 1
+    let ink = 0
+    queue[0] = i
+    mask[i] |= visited
+    for (let j = 0; j < end; j++) {
+      const p = queue[j]
+      ink += mask[p] & 1
+      for (const other of [p - 1, p + 1, p - width, p + width]) {
+        if ((mask[other] & test) === bit) {
+          mask[other] |= visited
+          queue[end++] = other
+        }
+      }
+    }
+    if (ink > minimumArea) count++
+    area += ink
+  }
+  return { count, area }
 }
 
-function compare(letters: Shape[], paths: Float32Array, budget: { left: number }) {
+function glyphCoverage(letter: Shape, paths: Float32Array, budget: Budget) {
+  const box = bounds([letter])
+  const width = Math.ceil(box.w * resolution) + 5
+  const height = Math.ceil(box.h * resolution) + 5
+  const samples = width * height
+  const points = letter.reduce((n, ring) => n + ring.length, 0)
+  budget.left -= samples + paths.length / 5 + height * points
+  if (budget.left < 0 || samples > 4_000_000) return
+  const mask = new Uint8Array(samples)
+  const x0 = box.x - 1.5 / resolution
+  const y0 = box.y - 1.5 / resolution
+
+  // Scanline fill using the same even-odd rule as the solid model.
+  for (let row = 2; row < height - 2; row++) {
+    const y = row / resolution + y0
+    const edges: number[] = []
+    for (const ring of letter) {
+      let [ax, ay] = ring[ring.length - 1]
+      for (const [bx, by] of ring) {
+        if (by > y !== ay > y) {
+          const x = ax + ((bx - ax) * (y - ay)) / (by - ay)
+          edges.push(Math.ceil((x - x0) * resolution))
+        }
+        ax = bx
+        ay = by
+      }
+    }
+    edges.sort((a, b) => a - b)
+    for (let i = 0; i + 1 < edges.length; i += 2)
+      mask.fill(1, row * width + edges[i], row * width + edges[i + 1])
+  }
+
+  // Draw round-ended strokes at the width recorded by the slicer. Limit
+  // the work for large plates or files with many repeated paths.
+  for (let i = 0; i < paths.length; i += 5) {
+    const r = (paths[i + 4] * resolution) / 2
+    const x = (paths[i] - x0) * resolution,
+      y = (paths[i + 1] - y0) * resolution
+    const dx = (paths[i + 2] - paths[i]) * resolution,
+      dy = (paths[i + 3] - paths[i + 1]) * resolution
+    const left = Math.max(1, Math.ceil(x + Math.min(0, dx) - r))
+    const right = Math.min(width - 2, Math.floor(x + Math.max(0, dx) + r))
+    if (left > right) continue
+    const top = Math.max(1, Math.ceil(y + Math.min(0, dy) - r))
+    const bottom = Math.min(height - 2, Math.floor(y + Math.max(0, dy) + r))
+    if (top > bottom) continue
+    budget.left -= (right - left + 1) * (bottom - top + 1)
+    if (budget.left < 0) return
+    const d2 = dx * dx + dy * dy || 1
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const a = col - x,
+          b = row - y
+        const t = clamp((a * dx + b * dy) / d2, 0, 1)
+        if ((a - t * dx) ** 2 + (b - t * dy) ** 2 <= r * r) mask[row * width + col] |= 2
+      }
+    }
+  }
+  const queue = new Int32Array(samples)
+  const intended = measure(mask, width, 1, queue)
+  const sliced = measure(mask, width, 2, queue)
+  const coverage = sliced.area / (intended.area || 1)
+  return { box, coverage, gap: intended.count !== sliced.count || coverage < 0.7 }
+}
+
+function compare(letters: Shape[], paths: Float32Array, budget: Budget) {
   const gaps: Bounds[] = []
   let error = 0
   for (const letter of letters) {
-    const box = bounds([letter])
-    const { x, y, w, h } = box
-    const nearby: number[] = []
-    budget.left -= paths.length / 5
-    if (budget.left < 0) return
-    for (let i = 0; i < paths.length; i += 5) {
-      const r = paths[i + 4] / 2 + tolerance
-      if (
-        Math.min(paths[i], paths[i + 2]) - r <= x + w &&
-        Math.max(paths[i], paths[i + 2]) + r >= x &&
-        Math.min(paths[i + 1], paths[i + 3]) - r <= y + h &&
-        Math.max(paths[i + 1], paths[i + 3]) + r >= y
-      )
-        nearby.push(i)
-    }
-    let total = 0
-    let missing = 0
-    let longest = 0
-    for (const ring of letter) {
-      let [x0, y0] = ring[ring.length - 1]
-      let run = 0
-      let start: number | undefined
-      for (const [x1, y1] of ring) {
-        const length = Math.hypot(x1 - x0, y1 - y0)
-        const steps = Math.ceil(length / 0.08)
-        budget.left -= steps * (nearby.length + 1)
-        if (budget.left < 0) return
-        total += length
-        for (let j = 0; j < steps; j++) {
-          const t = (j + 0.5) / steps
-          const u = x0 + (x1 - x0) * t
-          const v = y0 + (y1 - y0) * t
-          if (nearby.some((i) => covers(paths, i, u, v))) {
-            start ??= run
-            run = 0
-          } else {
-            run += length / steps
-            missing += length / steps
-            longest = Math.max(longest, run)
-          }
-        }
-        x0 = x1
-        y0 = y1
-      }
-      // The start of a closed contour can be in the middle of a gap.
-      longest = Math.max(longest, (start ?? 0) + run)
-    }
-    // Small, isolated losses at sharp corners are common on a complete
-    // letter. Look for a continuous gap or a large fraction missing.
-    if (missing > total * 0.1 && (longest > 0.4 || missing > total * 0.25)) gaps.push(box)
-    error += missing / (total || 1)
+    const result = glyphCoverage(letter, paths, budget)
+    if (!result) return
+    if (result.gap) gaps.push(result.box)
+    error += 1 - result.coverage
   }
   return { gaps, error: error / letters.length }
 }
@@ -89,7 +129,7 @@ export function checkLetters(
   references: Reference[],
 ): LetterCheck | undefined {
   let best: { letters: Shape[]; gaps: Bounds[]; error: number } | undefined
-  const budget = { left: 50_000_000 }
+  const budget = { left: 120_000_000 }
   for (const ref of references) {
     if (!ref.letters.length) continue
     for (let turn = 0; turn < 4; turn++) {

@@ -119,3 +119,50 @@ test('A dropped character is located against the right card or strip, including 
   )
   assert.ok(Math.abs(rotated.gaps[0][0].x - 9.79) < 1e-4)
 })
+
+test('An interrupted stem is flagged even when most of the outline survives. Intentional dots stay separate.', () => {
+  const report = inspectSlice(fixture())
+  // Split the same 3 mm stroke in two, leaving a 0.08 mm break. One
+  // connected glyph should be marked. A dot above a stem is intentional.
+  for (const layer of report.layers) {
+    layer.paths = new Float32Array([
+      6,
+      12.21,
+      6,
+      12.49,
+      0.42,
+      6,
+      12.99,
+      6,
+      14.79,
+      0.42,
+      8,
+      12.21,
+      8,
+      12.49,
+      0.42,
+      8,
+      12.99,
+      8,
+      14.79,
+      0.42,
+      ...layer.paths.slice(10),
+    ])
+  }
+  const dotted = [rect(7.79, 12, 0.42, 0.7), rect(7.79, 12.78, 0.42, 2.22)]
+  const check = checkLetters(report, [
+    { ...reference, letters: [letters[0], dotted, ...letters.slice(2)] },
+  ])
+  assert.ok(check)
+  for (const marks of check.gaps) {
+    assert.equal(marks.length, 1)
+    assert.ok(Math.abs(marks[0].x - 5.79) < 1e-4)
+  }
+})
+
+test('Small rounded corners on the sliced stroke are allowed', () => {
+  const report = inspectSlice(fixture())
+  const check = checkLetters(report, [reference])
+  assert.ok(check)
+  assert.deepEqual(check.gaps, [[], []])
+})

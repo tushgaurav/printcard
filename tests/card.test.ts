@@ -320,6 +320,20 @@ test('Strengthening small type leaves a gap below each detached dot and accent',
   }
 })
 
+test('Monospaced phone numbers leave room beside the center of each dotted zero', () => {
+  for (const lineWidth of [0.38, 0.4, 0.42, 0.45, 0.48]) {
+    const style = { face: 'mono' as const, size: 3.72, width: 20, lineWidth }
+    const [zero] = lettering('0', 0, 5, style).shapes
+    assert.equal(zero.length, 3)
+    const [, opening, dot] = zero.map((ring) => bounds([[ring]])).sort((a, b) => b.w - a.w)
+    assert.ok(dot.w >= lineWidth && dot.h >= lineWidth)
+    assert.ok(dot.x - opening.x >= lineWidth / 4)
+    assert.ok(opening.x + opening.w - dot.x - dot.w >= lineWidth / 4)
+    const [small] = lettering('0', 0, 5, { ...style, size: 2.5 }).shapes
+    assert.equal(small.length, 2)
+  }
+})
+
 test('All detail fonts keep the sample contact strokes connected at a 0.3 mm line width', async () => {
   for (const { id: bodyFont, label } of detailFonts) {
     const { model } = compose({

@@ -64,7 +64,14 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
     })
   }
 
-  function slice(dir: string, input: string, colors: string[], generator: string, step = '0.2') {
+  function slice(
+    dir: string,
+    input: string,
+    colors: string[],
+    generator: string,
+    step = '0.2',
+    wallWidth = 0.42,
+  ) {
     const profile = join(dir, 'test-machine.json')
     const filament = (v: string) => colors.map(() => v)
     // Minimal standalone settings matching the tested K1 line widths.
@@ -81,7 +88,7 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
         printable_area: ['0x0', '200x0', '200x200', '0x200'],
         layer_height: step,
         initial_layer_print_height: '0.2',
-        outer_wall_line_width: '0.42',
+        outer_wall_line_width: String(wallWidth),
         line_width: '0.42',
         inner_wall_line_width: '0.45',
         initial_layer_line_width: '0.5',
@@ -126,6 +133,8 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
     ? templates.map((template) => applyTemplate(defaultCard, template))
     : [defaultCard]
   if (process.env.TEST_CATALOG) {
+    const mono = designs.find((d) => d.template === 'relay')!
+    for (const lineWidth of [0.4, 0.45, 0.48]) designs.push({ ...mono, lineWidth })
     designs.push(
       {
         ...defaultCard,
@@ -149,7 +158,9 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
   for (const generator of ['classic', 'arachne']) {
     for (const design of [...designs, null]) {
       const strip = design === null
-      const label = design ? `${design.template} for ${design.name}` : 'contact strip'
+      const label = design
+        ? `${design.template} for ${design.name} at ${design.lineWidth} mm`
+        : 'contact strip'
       test(`Sliced ${label} keeps lettering using ${generator} and agrees with the manual swap`, async () => {
         await loadFonts(async (url) => Uint8Array.from(readFileSync('public' + url)).buffer)
         const card = compose(design ?? defaultCard)
@@ -171,6 +182,7 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
             [model.colors.base],
             generator,
             String(settings.layerHeight),
+            design?.lineWidth,
           )
           const plan = layerChange(model, settings)!
           const report = inspectSlice(gcode)

@@ -55,8 +55,9 @@ you use a fork of OrcaSlicer.
 
 PrintCard gives fine strokes more material and keeps detached dots and accents apart.
 Long titles, company names and contact lines can wrap when they have room. A crowded
-layout can reduce the logo to preserve the type size. Check the preview and export a
-fresh STL or 3MF. Previously downloaded models keep their original geometry.
+layout can reduce the logo to preserve the type size. In IBM Plex Mono, very small
+zeros lose their center dot if it would close the opening. Check the preview and
+export a fresh STL or 3MF. Previously downloaded models keep their original geometry.
 
 ![First raised layer in Classic mode. The original email, job title and contact icons have gaps. The strengthened version has continuous paths.](images/sliced-lettering.png)
 
@@ -170,6 +171,7 @@ TEST_CATALOG=1 ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlice
 The tests use temporary OrcaSlicer data directories. They check part assignments and
 decode website and vCard QR codes from top-layer paths at three image sizes. With
 `TEST_CATALOG=1` they slice all 28 presets, two dense layouts and a test strip in Classic
-and Arachne. They compare the pause calculation with the first raised layer and check
-letter coverage and continuity on every raised layer. These checks cover digital
-files. Physical results depend on the printer, filament, settings and lighting.
+and Arachne. They also check the Relay template at 0.40, 0.45 and 0.48 mm outer wall
+widths. The tests compare the pause calculation with the first raised layer and check
+the lettering on every raised layer. Physical results depend on the printer, filament,
+settings and lighting.

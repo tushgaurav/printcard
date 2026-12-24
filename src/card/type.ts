@@ -155,7 +155,7 @@ const strokes: Record<TextStyle['face'], [number, number]> = {
   detail: [0.084, 0.032],
   sans: [0.093, 0.028],
   space: [0.1, 0.025],
-  mono: [0.083, 0.034],
+  mono: [0.077, 0.034],
   outfit: [0.107, 0.02],
   archivo: [0.11, 0.018],
   oswald: [0.079, 0.025],
@@ -171,7 +171,10 @@ function strokeGain(face: TextStyle['face'], size: number, lineWidth?: number) {
   const [stem, limit] = strokes[face]
   if (face === 'mono' && size > 5)
     return Math.max(original, Math.min((1.09 * lineWidth - size * 0.059) / 2, size * 0.011))
-  return Math.max(original, Math.min((lineWidth * 1.09 - size * stem) / 2, size * limit))
+  // A narrow outer wall can still meet a wider inner extrusion at the
+  // arches of Plex Mono. Leave extra room there, bounded for fine nozzles.
+  const target = Math.max(lineWidth * 1.09, face === 'mono' ? Math.min(0.44, lineWidth * 1.22) : 0)
+  return Math.max(original, Math.min((target - size * stem) / 2, size * limit))
 }
 
 // Offsetting a tight join can fold the contour back across itself. The
@@ -258,6 +261,22 @@ function reinforceDot(ring: Ring) {
   const side = clamp(Math.max(w, h), 0.54, 0.8)
   const dot = rect(x + (w - side) / 2, y + h - side, side, side)
   return signedArea(ring) < 0 ? dot.reverse() : dot
+}
+
+// Plex Mono has a dotted zero. A round dot can disappear, and expanding it
+// along with both walls can close the opening. Keep a short straight edge for
+// the slicer, or use an open zero when the dot has no clearance.
+function monoZero(glyph: Shape, width: number): Shape {
+  if (glyph.length !== 3) return glyph
+  const [rim, opening, dot] = [...glyph].sort(
+    (a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)),
+  )
+  const { x, y, w, h } = bounds([[dot]])
+  if (w >= 0.8) return glyph
+  const side = Math.max(0.54, width * 1.3)
+  if (bounds([[opening]]).w - side < width * 0.55) return [rim, opening]
+  const mark = rect(x + (w - side) / 2, y + (h - side) / 2, side, side)
+  return [rim, opening, signedArea(dot) < 0 ? mark.reverse() : mark]
 }
 
 // Give dots and detached accents their clearance back after increasing
@@ -376,15 +395,19 @@ export function lettering(
         // leave more room between the stems.
         let horizontal = gain
         if (protectedWidth && style.face === 'mono') {
-          if (size > 5 && /[ghmnr]/.test(char)) gain += 0.09 * protectedWidth
-          else if (size < 9 * protectedWidth && char === 'g') gain += 0.05 * protectedWidth
+          if (char === 'g' || (size > 5 && /[hmnr]/.test(char))) gain += 0.09 * protectedWidth
           horizontal = gain
-          if (char === 'm' && size < 8.25 * protectedWidth) {
-            gain += 0.06 * protectedWidth
-            horizontal = Math.max(0, horizontal - 0.04 * protectedWidth)
+          // The dotted zero has wide side walls already. Adding the full
+          // gain sideways would weld the center dot to the surrounding oval.
+          if (char === '0') horizontal = Math.min(horizontal, size * 0.006)
+          if (char === 'm' && size <= 5) {
+            gain += 0.12 * protectedWidth
+            horizontal = Math.max(0, horizontal - 0.015 * protectedWidth)
           }
         }
         const glyph = gain ? reinforce(shape, gain, horizontal, !!style.lineWidth) : shape
+        if (protectedWidth && style.face === 'mono' && char === '0')
+          return monoZero(glyph, protectedWidth)
         if (protectedWidth && (/[ij]/.test(char) || char.normalize('NFD') !== char))
           separateMarks(shape, glyph, protectedWidth)
         return glyph

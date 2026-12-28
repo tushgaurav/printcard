@@ -35,7 +35,7 @@ test('Layer inspection reads the actual rim, excludes skirts and maps centre lin
 })
 
 test('Only actual pause commands count, on either side of the layer marker', () => {
-  for (const command of ['PAUSE', 'M600', 'M25', 'M1', 'M0']) {
+  for (const command of ['PAUSE', 'M600', 'M601', 'M25', 'M1', 'M0']) {
     const data = fixture().replace(';Z:1.4', command + ' ; change\n;Z:1.4')
     assert.deepEqual(inspectSlice(data).pauses, [7])
   }

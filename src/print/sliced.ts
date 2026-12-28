@@ -146,7 +146,7 @@ export function inspectSlice(text: string): SliceReport {
       throw new Error('For a manual change, slice the merged STL with one filament.')
     // The command can occur on either side of the Z comment. Associate
     // it with the next material deposited, never the current travel move.
-    if (current && /^(PAUSE|M0|M1|M25|M600)$/.test(op)) paused = true
+    if (current && /^(PAUSE|M0|M1|M25|M600|M601)$/.test(op)) paused = true
     if (!/^(G[0123]|G92)$/.test(op)) continue
     const a: Record<string, number> = {}
     for (const arg of command.matchAll(/([XYEIJR])([-+]?(?:\d+\.?\d*|\.\d+))/g))

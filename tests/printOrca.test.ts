@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { compose } from '../src/card/compose'
 import { testStrip } from '../src/card/testStrip'
 import { layerChange } from '../src/print/layers'
@@ -99,6 +99,7 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
         resolution: '0.012',
         detect_thin_wall: '0',
         enable_arc_fitting: '0',
+        machine_pause_gcode: 'PAUSE',
         before_layer_change_gcode: 'G92 E0',
         layer_change_gcode: 'G92 E0',
         filament_settings_id: filament('Generic PLA'),
@@ -203,6 +204,37 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
       })
     }
   }
+
+  test('Orca pause markers land before the selected layer, including either side of the change', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'printcard-orca-'))
+    try {
+      const card: PrintModel = {
+        ...defaultCard,
+        mode: 'single',
+        art: { text: [[rect(6, 10, 20, 3)]], accent: [] },
+      }
+      const input = join(dir, 'with-pauses.3mf')
+      const plan = layerChange(card, defaultCard)!
+      const project = unzipSync(await exportPrint(card, '3mf'))
+      // Set slicer markers in this test copy only. Orca must emit the actual
+      // commands so the reader encounters its native ordering of Z and PAUSE.
+      const marks = [1.2, 1.4, 1.6].map(
+        (z) => `<layer top_z="${z}" type="1" extruder="1" color="" extra="" gcode="PAUSE"/>`,
+      )
+      project['Metadata/custom_gcode_per_layer.xml'] = strToU8(
+        '<custom_gcodes_per_layer><plate><plate_info id="1"/>' +
+          marks.join('') +
+          '<mode value="SingleExtruder"/></plate></custom_gcodes_per_layer>',
+      )
+      writeFileSync(input, zipSync(project))
+      const { gcode } = slice(dir, input, [card.colors.base], 'classic')
+      const report = inspectSlice(gcode)
+      assert.equal(report.layers[0].number, plan.before)
+      assert.deepEqual(report.pauses, [plan.before - 1, plan.before, plan.before + 1])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 
   for (const finish of ['raised', 'engraved', 'inlay'] as const)
     test(`${finish} 3MF: one object, named parts on their own extruders, manifold`, async () => {

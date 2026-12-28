@@ -83,7 +83,7 @@ sliced G-code**. The reader runs locally and never edits the file or sends comma
 It accepts files up to 16 MB with layer height comments such as `;Z:` or `;Z_HEIGHT:`.
 
 The reader finds the first layer above the continuous base and looks for a pause
-before the next extrusion. It recognizes `PAUSE`, `M600`, `M0`, `M1` and `M25`.
+before the next extrusion. It recognizes `PAUSE`, `M600`, `M601`, `M0`, `M1` and `M25`.
 Custom macros may go unrecognized. Check that your slicer and printer support the
 chosen pause. For a matching card or strip, step through the raised layers to check
 for lost strokes. If the lettering no longer matches, you can still zoom in on the

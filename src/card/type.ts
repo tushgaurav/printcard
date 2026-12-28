@@ -173,7 +173,14 @@ function strokeGain(face: TextStyle['face'], size: number, lineWidth?: number) {
     return Math.max(original, Math.min((1.09 * lineWidth - size * 0.059) / 2, size * 0.011))
   // A narrow outer wall can still meet a wider inner extrusion at the
   // arches of Plex Mono. Leave extra room there, bounded for fine nozzles.
-  const target = Math.max(lineWidth * 1.09, face === 'mono' ? Math.min(0.44, lineWidth * 1.22) : 0)
+  // Contact details also keep a bold weight once they are larger than that,
+  // or the arches of m and n thin out as the letters grow.
+  const bold = face === 'mono' ? 0.11 : face === 'detail' ? 0.108 : 0
+  const target = Math.max(
+    lineWidth * 1.09,
+    face === 'mono' ? Math.min(0.44, lineWidth * 1.22) : 0,
+    size * bold,
+  )
   return Math.max(original, Math.min((target - size * stem) / 2, size * limit))
 }
 
@@ -251,6 +258,68 @@ function reinforce(shape: Shape, distance: number, horizontal: number, clean: bo
     })
     return clean ? trimFolds(offset, distance) : offset
   })
+}
+
+/** Join two outlines that cross. Even-odd fill would otherwise cut away the
+ * area they share. Follow the outside, changing ring at every crossing. */
+function weld(a: Ring, b: Ring): Ring | undefined {
+  type Node = { at: Point; twin?: Node; next?: Node }
+  type Hit = { t: number; node: Node }
+  const hits: Hit[][][] = [a.map(() => []), b.map(() => [])]
+  for (const [i, p] of a.entries()) {
+    const q = a[(i + 1) % a.length]
+    for (const [j, r] of b.entries()) {
+      const s = b[(j + 1) % b.length]
+      const dx = q[0] - p[0],
+        dy = q[1] - p[1],
+        ex = s[0] - r[0],
+        ey = s[1] - r[1]
+      const det = dx * ey - dy * ex
+      if (Math.abs(det) < 1e-10) continue
+      const x = r[0] - p[0],
+        y = r[1] - p[1]
+      const t = (x * ey - y * ex) / det,
+        u = (x * dy - y * dx) / det
+      if (t < 0 || t >= 1 || u < 0 || u >= 1) continue
+      const at: Point = [p[0] + t * dx, p[1] + t * dy]
+      const first: Node = { at },
+        second: Node = { at, twin: first }
+      first.twin = second
+      hits[0][i].push({ t, node: first })
+      hits[1][j].push({ t: u, node: second })
+    }
+  }
+  if (!hits[0].some((edge) => edge.length)) return
+  const [first, second] = [a, b].map((ring, k) => {
+    const nodes = ring.flatMap((at, i): Node[] => [
+      { at },
+      ...hits[k][i].sort((m, n) => m.t - n.t).map((hit) => hit.node),
+    ])
+    nodes.forEach((node, i) => (node.next = nodes[(i + 1) % nodes.length]))
+    return nodes
+  })
+  const all = [...first, ...second]
+  // The leftmost corner is always on the outside.
+  const start = all.reduce((m, n) => (n.at[0] < m.at[0] ? n : m))
+  const outline: Ring = []
+  let node = start
+  do {
+    if (!outline.length || !samePoint(outline[outline.length - 1], node.at)) outline.push(node.at)
+    node = (node.twin ?? node).next!
+    if (outline.length > all.length) return
+  } while (node !== start && node.twin !== start)
+  return outline
+}
+
+function weldOverlaps(glyph: Shape): Shape {
+  for (let i = 0; i < glyph.length; i++)
+    for (let j = i + 1; j < glyph.length; j++) {
+      if (signedArea(glyph[i]) * signedArea(glyph[j]) <= 0) continue
+      const joined = weld(glyph[i], glyph[j])
+      if (joined)
+        return weldOverlaps(glyph.map((r, k) => (k === i ? joined : r)).filter((_, k) => k !== j))
+    }
+  return glyph
 }
 
 function reinforceDot(ring: Ring) {
@@ -383,6 +452,9 @@ export function lettering(
         if (style.lineWidth && weight) {
           if (style.face === 'bodoni' && /[AMNW4]/.test(char)) gain += 0.06 * style.lineWidth
           if (style.face === 'detail' && /[wW]/.test(char)) gain += 0.04 * style.lineWidth
+          if (style.face === 'detail' && char === '8') gain += 0.07 * style.lineWidth
+          // The arms of this k only touch its stem at a point.
+          if (style.face === 'syne' && char === 'k') gain += 0.1 * style.lineWidth
         }
         // The shoulder is narrower than the main stem in these letters.
         if (protectedWidth && style.face === 'sans' && /[hmnu]/.test(char))
@@ -395,7 +467,9 @@ export function lettering(
         // leave more room between the stems.
         let horizontal = gain
         if (protectedWidth && style.face === 'mono') {
-          if (char === 'g' || (size > 5 && /[hmnr]/.test(char))) gain += 0.09 * protectedWidth
+          if (size > 5 && /[hmnru]/.test(char)) gain += 0.09 * protectedWidth
+          else if (char === 'g') gain += 0.13 * protectedWidth
+          else if (/[bdpq5]/.test(char)) gain += 0.08 * protectedWidth
           horizontal = gain
           // The dotted zero has wide side walls already. Adding the full
           // gain sideways would weld the center dot to the surrounding oval.
@@ -410,7 +484,7 @@ export function lettering(
           return monoZero(glyph, protectedWidth)
         if (protectedWidth && (/[ij]/.test(char) || char.normalize('NFD') !== char))
           separateMarks(shape, glyph, protectedWidth)
-        return glyph
+        return gain && glyph.length > 1 ? weldOverlaps(glyph) : glyph
       })
   return {
     shapes: printed,

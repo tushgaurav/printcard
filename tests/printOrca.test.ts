@@ -143,6 +143,19 @@ describe('OrcaSlicer', { skip: !ORCA && 'set ORCA_SLICER to the OrcaSlicer binar
         role: 'Senior Director, Strategy & Communications',
         company: 'Museum of Science and Industry',
       },
+      // Two-part letters, and digits with narrow joins.
+      ...(['eclipse', 'atlas', 'ginkgo'] as const).map((id) => ({
+        ...applyTemplate(
+          defaultCard,
+          templates.find((t) => t.id === id)!,
+        ),
+        name: 'Jack Quimby',
+        role: 'Backend Developer',
+        contacts: [
+          { type: 'email' as const, value: 'jack@quimby.dev' },
+          { type: 'phone' as const, value: '+91 88860 53792' },
+        ],
+      })),
       {
         ...defaultCard,
         name: 'Karthik Venkataraman',

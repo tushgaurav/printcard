@@ -18,6 +18,7 @@ import { qrPayload, websiteLink } from '../src/card/qr'
 import { makeSVG } from '../src/card/svg'
 import { checkDetails } from '../src/print/geometry'
 import { testStrip } from '../src/card/testStrip'
+import type { Point, Ring } from '../src/print/model'
 
 await loadFonts(async (url) => Uint8Array.from(await readFile('public' + url)).buffer)
 
@@ -283,6 +284,54 @@ test('A 0.42 mm wall can follow the default lettering, contact symbols and a wra
   assert.ok(contacts.h > 17)
 })
 
+test('Titles and contact details stay large enough to read from a 0.4 mm nozzle', () => {
+  // Height of the capital letter or digit that starts a line, in mm.
+  const capital = (card: Card, id: 'role' | 'contacts', index = 0) =>
+    bounds([compose(card).fields.find((f) => f.id === id)!.art.text[index]]).h
+  const phone = 'alex@morgan.design'.length + 1
+  for (const template of templates) {
+    const card = applyTemplate(defaultCard, template)
+    assert.ok(capital(card, 'role') > 3.8, template.id)
+    assert.ok(capital(card, 'contacts', phone) > 3.4, template.id)
+    assert.ok(compose(card).minType > 3.9, template.id)
+    assert.deepEqual(compose(card).issues, [], template.id)
+    const larger = { ...card, bodySize: 135 }
+    assert.ok(capital(larger, 'contacts', phone) > capital(card, 'contacts', phone), template.id)
+  }
+})
+
+test('A crowded card shares its height between details and warns when they get too small', () => {
+  const contacts: Card['contacts'] = [
+    ...defaultCard.contacts,
+    { type: 'social', value: '@alexmorgan' },
+    { type: 'address', value: 'San Francisco, CA' },
+  ]
+  const crowded = { ...defaultCard, company: 'Morgan Design', contacts }
+  const { fields, minType, nameSize } = compose(crowded)
+  const size = (id: string) =>
+    Math.max(...fields.find((f) => f.id === id)!.art.text.map((letter) => bounds([letter]).h))
+  assert.ok(minType > 3.6)
+  assert.ok(size('contacts') > size('role') * 0.85)
+  assert.ok(nameSize > minType * 1.5)
+  const full = { ...crowded, name: 'Maria Fernanda Rodríguez-López', role: 'Design Director' }
+  assert.ok(compose(full).issues.some((i) => i.message.includes('too small to read')))
+  const calm = compose({ ...full, contacts: contacts.slice(0, 3), logoEnabled: false })
+  assert.deepEqual(calm.issues, [])
+})
+
+test('An address breaks at the domain, but a phone number stays on one line', () => {
+  const contacts: Card['contacts'] = [
+    { type: 'email', value: 'samantha.clark@mycompany.co' },
+    { type: 'phone', value: '+44 20 7946 0958 ext 12345' },
+  ]
+  const rows = (index: number) => {
+    const { groups } = compose({ ...defaultCard, contacts: [contacts[index]] })
+    return groups.find((g) => g.id === 'contacts')!.h
+  }
+  assert.ok(rows(0) > 8)
+  assert.ok(rows(1) < 6)
+})
+
 test('Long titles and organizations wrap without shortening the printed text or vCard', () => {
   const card = {
     ...defaultCard,
@@ -296,12 +345,42 @@ test('Long titles and organizations wrap without shortening the printed text or 
   assert.equal(wrapped.lettering.length, single.lettering.length)
   assert.deepEqual(wrapped.issues, [])
   for (const id of ['role', 'company']) {
-    assert.ok(single.groups.find((g) => g.id === id)!.h < 3)
-    assert.ok(wrapped.groups.find((g) => g.id === id)!.h > 5)
+    const height = (result: typeof single) => result.groups.find((g) => g.id === id)!.h
+    assert.ok(height(wrapped) > height(single) * 1.6, id)
   }
   const payload = qrPayload({ ...card, qrMode: 'vcard' })
   assert.ok(payload.includes('TITLE:Senior Director\\, Strategy & Communications\r\n'))
   assert.ok(payload.includes('ORG:' + card.company + '\r\n'))
+})
+
+test('Strengthened outlines that meet are joined instead of cutting into each other', () => {
+  const crosses = (a: Ring, b: Ring) => {
+    const side = (p: Point, q: Point, r: Point) =>
+      Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]))
+    return a.some((p, i) => {
+      const q = a[(i + 1) % a.length]
+      return b.some((r, j) => {
+        const s = b[(j + 1) % b.length]
+        return side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0
+      })
+    })
+  }
+  for (const [face, text] of [
+    ['syne', 'kK'],
+    ['bodoni', 'őďű'],
+    ['lora', 'äïöü%'],
+    ['fraunces', 'ïő%'],
+    ['detail', 'őű&@8'],
+  ] as const) {
+    const { shapes } = lettering(text, 0, 8, { face, size: 5, width: 60, lineWidth: 0.42 })
+    assert.equal(shapes.length, text.length)
+    for (const [index, shape] of shapes.entries())
+      for (const [i, ring] of shape.entries())
+        assert.ok(!shape.slice(i + 1).some((other) => crosses(ring, other)), face + text[index])
+  }
+  // Syne draws this letter in two parts, which should print as one.
+  const [k] = lettering('k', 0, 8, { face: 'syne', size: 7, width: 60, lineWidth: 0.42 }).shapes
+  assert.equal(k.length, 1)
 })
 
 test('Strengthening small type leaves a gap below each detached dot and accent', () => {

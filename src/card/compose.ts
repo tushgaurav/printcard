@@ -1,7 +1,7 @@
 import type { Ink, PrintModel, Point, Shape } from '../print/model'
 import type { Card, Group } from './templates'
 import { getTemplate, groupLabels, paletteFor, maxRelief } from './templates'
-import { bounds, fitOffset, contrast, touchesBox, transform, type Bounds } from './geometry'
+import { bounds, clamp, fitOffset, contrast, touchesBox, transform, type Bounds } from './geometry'
 import { mark, contactMark } from './marks'
 import { lettering, type TextStyle } from './type'
 import { getPattern } from './patterns'
@@ -12,6 +12,7 @@ import {
   fitSideMark,
   labelBlock,
   nameBlock,
+  smallestMark,
   type ColumnItem,
 } from './layout'
 
@@ -52,17 +53,21 @@ type Placement = {
   splitName?: boolean
 }
 
+/** Em sizes in millimetres on a standard card. Lowercase letters are about half
+ * as tall, so anything much smaller is only a few passes of a 0.4 mm nozzle. */
+const typeSize = { role: 5.5, company: 5, contacts: 5 }
+
 function presetLayout(card: Card): Placement {
   const base: Placement = {
     x: 6.3,
-    nameY: 23.65,
-    roleY: 29.15,
-    width: 41.5,
-    nameSize: 7.8,
-    logo: [10.4, 9.5, 8.2],
+    nameY: 21.9,
+    roleY: 28.4,
+    width: 51,
+    nameSize: 8.7,
+    logo: [10.1, 9, 7.6],
     contactX: 6.4,
     contactBottom: 49,
-    contactWidth: 40.5,
+    contactWidth: 51,
   }
   const { layout, id } = getTemplate(card.template)
   switch (layout) {
@@ -70,9 +75,9 @@ function presetLayout(card: Card): Placement {
       return {
         ...base,
         x: 42.5,
-        nameY: 23,
-        roleY: 29,
-        logo: [42.5, 10.3, 7.35],
+        nameY: 20.9,
+        roleY: 27.4,
+        logo: [42.5, 9.4, 6.6],
         width: 69,
         nameSize: 9.25,
         contactX: 42.5,
@@ -83,47 +88,41 @@ function presetLayout(card: Card): Placement {
     case 'split':
       return {
         ...base,
-        nameY: 13.5,
-        roleY: 19.3,
-        logo: [10.2, 28.8, 7.8],
-        nameSize: 7.45,
-        width: 40,
-        contactWidth: 39,
+        nameY: 12.6,
+        roleY: 19.4,
+        logo: [9.8, 26.6, 7],
+        nameSize: 8.7,
       }
     case 'poster':
-      return { ...base, nameY: 24, roleY: 30.1, logo: [10, 8.8, 7.4], nameSize: 9, width: 40.5 }
+      return { ...base, logo: [9.8, 8.6, 7], nameSize: 9 }
     case 'stack':
       return {
         ...base,
         nameY: 14.3,
-        roleY: 30,
-        logo: id === 'index' ? [73.5, 11.1, 9.5] : [43.1, 9.86, 6.8],
-        nameSize: 11.4,
-        width: 40.4,
+        roleY: 28.2,
+        logo: id === 'index' ? [73.2, 11.1, 9.5] : [53, 9.86, 7.4],
+        nameSize: id === 'metric' ? 9.9 : 10.5,
         splitName: true,
       }
     case 'emblem':
       return {
         ...base,
-        nameY: 18.2,
-        roleY: 24.15,
-        width: 36.2,
-        contactWidth: 36.5,
+        nameY: 15.6,
+        roleY: 22.6,
         nameSize: 8.9,
-        logo: [64.5, 27.5, 19],
+        logo: [69.7, 27.5, 15.2],
       }
     case 'folio':
       return {
         ...base,
         logo: [72.5, 11.6, 10.3],
         nameY: 16.25,
-        roleY: 23.5,
+        roleY: 24.2,
         nameSize: id === 'press' ? 12.5 : 10.4,
-        width: id === 'coast' ? 55 : 54,
-        contactWidth: 41,
+        width: 54,
       }
     default:
-      return id === 'eclipse' ? { ...base, width: 34.1, contactWidth: 35.7 } : base
+      return base
   }
 }
 
@@ -136,10 +135,10 @@ function layoutFor(card: Card): Placement {
   const fit = { ...base, width, contactWidth: width }
   if (layout === 'center') {
     const x = 6.3 + width / 2
-    return { ...fit, x, contactX: x, logo: [x, 10.3, 7.35] }
+    return { ...fit, x, contactX: x, logo: [x, 9.4, 6.6] }
   }
   if (layout === 'folio' || layout === 'emblem')
-    return { ...fit, nameY: 14.25, roleY: 20.8, nameSize: 8, logo: [10.2, 29.3, 7.8] }
+    return { ...fit, nameY: 12.6, roleY: 19.4, nameSize: 8, logo: [9.8, 26.6, 7] }
   if (layout === 'stack') return { ...fit, logo: [6.3 + width - 3.4, 9.86, 6.8] }
   return fit
 }
@@ -257,34 +256,97 @@ export function compose(card: Card): Composition {
   const protect = !!lineWidth && lineWidth > 0.3
   const tracking = protect ? (bodyFont === 'mono' ? 0.012 : 0.026) : 0
   const bodyScale = card.bodySize / 100
+  // Letters need the same strokes on a narrow card. Keep their physical size
+  // there and use the spare height, instead of shrinking with the width.
+  const bodyUnit = Math.max(s, Math.min(1, sy * 1.08)) * bodyScale
   const nameScale = card.nameSize / 100
-  const targetIcon = Math.min((protect ? 3.46 : 3.06) * bodyScale, 3.6) * s
-  const iconGap = (protect ? 1.4 : 1.55) * s
-  const contactWidth =
-    openColumn && !centered ? width - 2 * layout.contactX * sx : layout.contactWidth * sx
-  const detailStyle = { face: bodyFont, lineWidth, tracking, condense: protect, align } as const
-  const idealHeight = Math.min((protect ? 3.72 : 3.35) * bodyScale, 4.2) * s
-  const contacts = contactRows(
-    card.contacts.filter((c) => c.value.trim()),
-    {
-      ...detailStyle,
-      size: idealHeight,
-      width: contactWidth - (card.contactIcons ? targetIcon + iconGap : 0),
-    },
+  const iconGap = (protect ? 1.6 : 1.75) * s
+  const besideMark = sideLogo && logo.length ? logoGap - 1.65 * s : Infinity
+  const contactWidth = Math.min(
+    openColumn && !centered ? width - 2 * layout.contactX * sx : layout.contactWidth * sx,
+    // The large emblem runs down beside the contacts too.
+    template.layout === 'emblem' ? besideMark : Infinity,
   )
-  const hasCompany = Boolean(card.company.trim())
-  const tight = contacts.length > 3 || hasCompany
-  const bodyHeight = contacts.length >= 5 ? Math.min(idealHeight, 3.05 * s) : idealHeight
-  const rowGap =
-    Math.min(
-      centered ? 4.42 : 5.12,
-      (layout.contactBottom - (hasCompany ? 32.9 : 29.55)) / Math.max(contacts.length - 0.5, 1),
-    ) * sy
+  const detailStyle = { face: bodyFont, lineWidth, tracking, condense: protect, align } as const
+  const top = (template.id === 'atelier' && card.pattern ? 4.95 : 4.45) * sy
+  const stack = !!layout.splitName
+  const nameWidth =
+    sideLogo && (!stack || logoBox.y + logoBox.h > 15.2 * sy) ? firstWidth : columnWidth
+  const setName = (size: number, nameLines = card.nameLines) =>
+    nameBlock(
+      { ...card, nameLines },
+      x,
+      (stack ? 21.6 : layout.nameY) * sy,
+      {
+        face: card.font,
+        lineWidth,
+        size,
+        width: nameWidth,
+        tracking: card.font === 'mono' ? -0.025 : -0.026,
+        align,
+      },
+      firstWidth,
+      stack,
+      s,
+    )
+  const setLabel = (id: 'role' | 'company', limit: number) =>
+    labelBlock(
+      card[id],
+      x,
+      (layout.roleY + (id === 'company' && card.role.trim() ? 5.9 : 0)) * sy,
+      {
+        ...detailStyle,
+        size: Math.min(typeSize[id] * bodyUnit, limit),
+        width: sideMark ? Math.min(columnWidth, besideMark) : columnWidth,
+      },
+      s,
+    )
+
+  // Details shrink together when a card fills up, so a long list of contacts
+  // never ends up far smaller than the job title. The mark and name give up
+  // space first because their strokes have more to spare.
+  const inkHeight = (shapes: Shape[]) => (shapes.length ? bounds(shapes).h : 0)
+  const labels = (['role', 'company'] as const).filter((id) => card[id].trim())
+  const labelHeight = labels.reduce((sum, id) => sum + inkHeight(setLabel(id, Infinity).shapes), 0)
+  const markHeight = logo.length && !sideLogo ? smallestMark(logoBox.h, s) + 1.55 * s : 0
+  const gaps = (0.96 + 0.65 * (labels.length - 1) + (separator ? 3.9 : 2.4)) * s
+  const contactSize = Math.min(typeSize.contacts * bodyUnit, 7 * s)
+  const lead = centered ? 1.17 : 1.2
+  const room = layout.contactBottom * sy - top - markHeight - gaps
+  const density = (count: number, nameHeight: number) =>
+    clamp(
+      (room - nameHeight) /
+        (labelHeight + (count ? contactSize * (lead * (count - 1) + 0.75) : 0) || 1),
+      0.5,
+      1,
+    )
+  const filled = card.contacts.filter((c) => c.value.trim())
+  const nameLimit = layout.nameSize * nameScale * s
+  let name = setName(nameLimit)
+  let nameHeight = inkHeight(name.shapes)
+  const rowHeight = (count: number) => contactSize * density(count, nameHeight)
+  const iconFor = (count: number) =>
+    card.contactIcons ? Math.min(rowHeight(count) * 0.88, 4.7 * s) : 0
+  const setContacts = () =>
+    contactRows(filled, { ...detailStyle, size: contactSize, width: contactWidth }, (count) => ({
+      size: rowHeight(count),
+      width: contactWidth - (card.contactIcons ? iconFor(count) + iconGap : 0),
+    }))
+  let contacts = setContacts()
+  const crowding = density(contacts.length, nameHeight)
+  if (crowding < 0.9) {
+    // Hold on to more of a size the owner asked for, and to its line break.
+    const scale = Math.max(card.nameSize > 100 ? 0.86 : 0.72, crowding / 0.9)
+    name = setName(Math.min(nameLimit, name.size) * scale, name.lines === 2 ? 'two' : 'one')
+    nameHeight = inkHeight(name.shapes)
+    contacts = setContacts()
+  }
+  const bodyHeight = rowHeight(contacts.length)
+  const rowGap = bodyHeight * lead
   const contactY = layout.contactBottom * sy - (contacts.length - 1) * rowGap
-  const shiftY = tight && !centered && layout.nameY > 19 ? -1.65 : 0
   const lines: Shape[] = [],
     icons: Shape[] = []
-  const iconSize = Math.min(targetIcon, rowGap * 0.77)
+  const iconSize = iconFor(contacts.length)
   const iconSpace = card.contactIcons ? iconSize + iconGap : 0
   contacts.forEach((contact, i) => {
     const baseline = contactY + i * rowGap
@@ -296,7 +358,7 @@ export function compose(card: Card): Composition {
       baseline,
       {
         ...detailStyle,
-        size: Math.min(bodyHeight, rowGap * 0.9),
+        size: bodyHeight,
         width: contactWidth - iconSpace,
       },
     )
@@ -306,74 +368,33 @@ export function compose(card: Card): Composition {
         ? bounds(row).x - iconSpace
         : anchor(layout.contactX * sx) - (swap ? iconSize : 0)
       icons.push(
-        ...contactMark(
-          contact.type,
-          left,
-          baseline - Math.min(bodyHeight, rowGap * 0.9) * 0.34,
-          iconSize,
-          lineWidth,
-        ),
+        ...contactMark(contact.type, left, baseline - bodyHeight * 0.34, iconSize, lineWidth),
       )
     }
   })
   const contactTop = bounds([...lines, ...icons]).y
-  const nameY = (layout.splitName ? 24 : layout.nameY + shiftY) * sy
-  const stack = !!layout.splitName
-  const nameWidth =
-    sideLogo && (!stack || logoBox.y + logoBox.h > 15.2 * sy) ? firstWidth : columnWidth
-  const name = nameBlock(
-    card,
-    x,
-    nameY,
-    {
-      face: card.font,
-      lineWidth,
-      size: layout.nameSize * nameScale * s,
-      width: nameWidth,
-      tracking: card.font === 'mono' ? -0.025 : -0.026,
-      align,
-    },
-    firstWidth,
-    stack,
-    s,
-  )
   name.missing.forEach((c) => missing.add(c))
   if (name.system) usesSystemType = true
   const identity: ColumnItem[] = [{ id: 'name', shapes: name.shapes, size: name.size }]
-  const roleY = (layout.roleY + shiftY) * sy
-  const addLabel = (id: 'role' | 'company', y: number, size: number) => {
-    const row = labelBlock(
-      card[id],
-      x,
-      y,
-      {
-        ...detailStyle,
-        size:
-          card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
-            ? Math.min(size * s, Math.max(3.02 * s, name.size * (id === 'role' ? 0.81 : 0.74)))
-            : size * s * bodyScale,
-        width:
-          sideLogo && sideMark && logo.length
-            ? Math.min(columnWidth, logoGap - 1.65 * s)
-            : columnWidth,
-      },
-      s,
-    )
+  const share = density(contacts.length, nameHeight)
+  // Keep the title below a wrapped name in the hierarchy.
+  const cap =
+    card.nameLines === 'auto' && name.lines === 2 && card.bodySize === 100
+      ? Math.max(4 * s, name.size * 0.86)
+      : Infinity
+  for (const id of labels) {
+    const row = setLabel(id, Math.min(cap, typeSize[id] * bodyUnit * share))
     row.missing.forEach((c) => missing.add(c))
     if (row.system) usesSystemType = true
     identity.push({ id, shapes: row.shapes, size: row.size })
   }
-  addLabel('role', roleY, protect ? 4.05 : 3.8)
-  if (hasCompany)
-    addLabel('company', roleY + (card.role.trim() ? 4.4 * sy : 0), protect ? 3.7 : 3.38)
   if (logo.length && !sideLogo) {
     const item: ColumnItem = { id: 'logo', shapes: logo }
     if (split) identity.push(item)
     else identity.unshift(item)
   }
-  const top = (template.id === 'atelier' && card.pattern ? 4.95 : 4.45) * sy
   const bottom = Math.min(50 * sy, contactTop - (separator ? 3.3 : 1.85) * s)
-  const column = fitColumn(identity, x, top, bottom, s, protect)
+  const column = fitColumn(identity, x, top, bottom, s)
   let nameSize = 0
   for (const row of column) {
     if (row.id === 'name') nameSize = row.size || 0
@@ -381,7 +402,7 @@ export function compose(card: Card): Composition {
     add(row.id, { [row.id === 'logo' ? card.logoInk : 'text']: row.shapes })
   }
   if (sideLogo) {
-    const heading = column.find((row) => row.id === 'name')?.shapes || []
+    const heading = column.flatMap((row) => row.shapes)
     add('logo', { [card.logoInk]: fitSideMark(logo, heading, top, s) })
   }
   if (template.id === 'coast' && motif.length) {
@@ -391,7 +412,7 @@ export function compose(card: Card): Composition {
     for (const row of column) {
       const box = bounds(row.shapes)
       const edge = swap ? width - box.x : box.x + box.w
-      if (edge > 48 * sx) bottom = Math.max(bottom, row.bottom)
+      if (edge > 59 * sx) bottom = Math.max(bottom, row.bottom)
     }
     if (bottom > 20 * sy) motif = transform(motif, 0, bottom - 20 * sy)
   }
@@ -465,11 +486,11 @@ export function compose(card: Card): Composition {
       level: 'warning',
       message: 'The name is small. Try two lines, a condensed font or a wider layout.',
     })
-  else if (minType < 2.85)
+  else if (minType < Math.min(3.6, card.lineWidth * 8.6))
     issues.push({
       level: 'warning',
       message:
-        'Some type is small. Shorten long lines or use a fine nozzle, then check the sliced preview.',
+        'Some text may be too small to read once printed. Remove a contact line, shorten long text or hide the logo.',
     })
   if (!art.accent.length && !art.text.length)
     issues.push({ level: 'warning', message: 'The card has no artwork. Only the base will print.' })

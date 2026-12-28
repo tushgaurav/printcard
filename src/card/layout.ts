@@ -10,45 +10,70 @@ export type ColumnItem = {
   size?: number
 }
 
-/** Use a spare contact row to avoid squeezing a long address below a
- * printable size. Keep the actual field untouched for copying and vCards. */
-export function contactRows(contacts: Contact[], style: TextStyle) {
-  const minimum = Math.min(3.65, (style.lineWidth ?? 0) * 6.8)
+/** Break a long address over spare rows when that prints larger letters than
+ * squeezing it onto one line. More rows leave less height for each, so compare
+ * the smallest row of every option. Keep the actual field untouched for copying
+ * and vCards. */
+export function contactRows(
+  contacts: Contact[],
+  style: TextStyle,
+  room: (count: number) => { size: number; width: number },
+) {
   const rows = contacts.map((contact) => ({ ...contact, continuation: false }))
   const spare = 5 - rows.length
-  if (!spare || !style.condense || style.size < minimum) return rows
+  if (spare < 1 || !style.condense || !rows.length) return rows
 
-  const fit = (value: string) => lettering(value, 0, 0, style).size
-  const candidates = rows.flatMap((row, index) => {
-    const value = row.value.trim()
-    if (value.length < 7) return []
-    const size = fit(value)
-    if (size >= minimum) return []
-    const splits = [...value.matchAll(/(?=@)|[\s._/\-]+/g)]
+  // Lines scale with the column, so measure each just once.
+  const demand = (value: string) => {
+    const { shapes } = lettering(value, 0, 0, { ...style, size: 1, width: 1000 })
+    return shapes.length ? bounds(shapes).w : 0
+  }
+  const lines = rows.map(({ type, value }) => {
+    const full = value.trim()
+    let split = { parts: [full], width: demand(full) }
+    const whole = split.width
+    // Never divide a phone number.
+    const breaks = (type === 'phone' ? [] : [...full.matchAll(/(?=@)|[\s._/\-]+/g)])
       .map((m) => m.index + m[0].length)
-      .filter((at) => at > value.length * 0.2 && at < value.length * 0.8)
-      .sort((a, b) => {
-        const score = (at: number) => (value[at] === '@' ? 0 : Math.abs(value.length / 2 - at))
-        return score(a) - score(b)
-      })
-    let best = size
-    let parts: string[] = []
-    for (const at of splits.slice(0, 4)) {
-      const lines = [value.slice(0, at).trim(), value.slice(at).trim()]
-      const result = Math.min(...lines.map(fit))
-      if (result > best) {
-        best = result
-        parts = lines
+      .filter((at) => at > full.length * 0.2 && at < full.length * 0.8)
+    // Prefer the domain on its own line, unless another break fits far better.
+    const score = (width: number, at: number) => width * (full[at] === '@' ? 0.85 : 1)
+    let best = whole
+    for (const at of breaks) {
+      const parts = [full.slice(0, at).trim(), full.slice(at).trim()]
+      const width = Math.max(...parts.map(demand))
+      if (width < whole / 1.15 && score(width, at) < best) {
+        best = score(width, at)
+        split = { parts, width }
       }
-      if (best >= minimum) break
     }
-    return best >= size * 1.15 ? [{ index, parts, size }] : []
+    return { whole, split }
   })
-  const selected = candidates.sort((a, b) => a.size - b.size).slice(0, spare)
-  return rows.flatMap((row, index) => {
-    const split = selected.find((c) => c.index === index)
-    return split ? split.parts.map((value, i) => ({ ...row, value, continuation: i > 0 })) : [row]
-  })
+  const order = lines
+    .map((line, index) => ({ ...line, index }))
+    .filter(({ split }) => split.parts.length > 1)
+    .sort((a, b) => b.whole - a.whole)
+  let chosen = new Set<number>()
+  let largest = 0
+  // An address on one line reads better. Unless it would be tiny, break it
+  // only for a clear gain.
+  for (let count = 0; count <= Math.min(spare, order.length); count++) {
+    const broken = new Set(order.slice(0, count).map((line) => line.index))
+    const { size, width } = room(rows.length + count)
+    const smallest = Math.min(
+      size,
+      ...lines.map(({ whole, split }, i) => width / (broken.has(i) ? split.width : whole)),
+    )
+    if (smallest > largest * (largest < style.size * 0.75 ? 1.08 : 1.25)) {
+      largest = smallest
+      chosen = broken
+    }
+  }
+  return rows.flatMap((row, index) =>
+    chosen.has(index)
+      ? lines[index].split.parts.map((value, i) => ({ ...row, value, continuation: i > 0 }))
+      : [row],
+  )
 }
 
 /** Pick a word boundary by actual ink demand on each line. The first line
@@ -114,7 +139,7 @@ export function labelBlock(
   scale: number,
 ) {
   const single = lettering(value, x, baseline, style)
-  const minimum = Math.min(style.size * 0.9, (style.lineWidth ?? 0) * 7)
+  const minimum = Math.min(style.size * 0.9, (style.lineWidth ?? 0) * 9)
   if (!style.condense || single.size >= minimum || !/\s/.test(value.trim())) return single
   const wrapped = splitText(
     value.trim().split(/\s+/),
@@ -123,7 +148,7 @@ export function labelBlock(
     {
       ...style,
       condense: false,
-      size: Math.min(style.size, Math.max(3.35 * scale, minimum)),
+      size: Math.min(style.size, Math.max(4.2 * scale, minimum)),
     },
     style.width,
     scale,
@@ -158,6 +183,10 @@ function splitText(
   }
 }
 
+/** How far a mark can shrink to leave room for the text. */
+export const smallestMark = (height: number, unit: number) =>
+  Math.min(height, Math.max(height * 0.65, 4.5 * unit, height - 4 * unit))
+
 /** Preserve the template positions where possible. Work
  * backwards to reserve room for downstream lines, then fit each row between
  * its neighbours. Measurements include accents, descenders and logo edges. */
@@ -167,7 +196,6 @@ export function fitColumn(
   top: number,
   bottom: number,
   unit: number,
-  protectType: boolean,
 ) {
   const rows = items
     .filter((item) => item.shapes.length)
@@ -188,9 +216,9 @@ export function fitColumn(
   const logo = rows.find((r) => r.id === 'logo')
   // A wrapped name and two long labels can exhaust the remaining column.
   // Shrink a large mark first so the letters keep their physical strokes.
-  if (protectType && logo && overflow > 0) {
+  if (logo && overflow > 0) {
     const box = logo.box
-    const reduction = Math.min(overflow, box.h * 0.35, box.h - 4.5 * unit, 4 * unit)
+    const reduction = Math.min(overflow, box.h - smallestMark(box.h, unit))
     if (reduction > 0) {
       const k = 1 - reduction / box.h
       logo.shapes = transform(logo.shapes, anchor * (1 - k), (box.y + box.h / 2) * (1 - k), k)

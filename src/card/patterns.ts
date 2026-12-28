@@ -1,15 +1,17 @@
-import { ellipse, line, rect, rotate, roundedRect, samples, TAU } from './geometry'
+import { ellipse, line, rect, rotate, roundedRect, samples, transform, TAU } from './geometry'
 import type { Ring, Shape } from '../print/model'
 import type { TemplateId } from './templates'
 
-/** The print engine and preview both trim these motifs at the rounded card outline. */
+/** Each motif keeps to the right of x = 59.5, leaving the wider side of the card
+ * for contact details at a printable size. The print engine and preview both
+ * trim it at the rounded card outline. */
 function pattern(id: TemplateId): Shape[] {
   const shapes: Shape[] = []
   const { cos, sin, PI } = Math
   switch (id) {
     case 'contour': {
       // A distorted relief map. Warp the whole plane, keeping neighbouring contours nested.
-      for (let i = 0; i < 17; i++) {
+      for (let i = 0; i < 15; i++) {
         const r = 2.1 + i * 1.98
         const curve = samples(176, (t) => {
           const u = r * cos(t * TAU),
@@ -17,7 +19,7 @@ function pattern(id: TemplateId): Shape[] {
           const y = v * 1.34 + 22 + 3.1 * sin(u * 0.18 + 0.6) + u * 0.13
           const x =
             u * 0.84 +
-            80.75 +
+            88.7 +
             4.55 * sin(y * 0.154 - 0.69) -
             (y - 26) * 0.07 +
             0.98 * cos(0.264 * y + 0.3) -
@@ -32,9 +34,9 @@ function pattern(id: TemplateId): Shape[] {
       shapes.push([rect(38.75, 33.5, 7.5, 0.48)])
       break
     case 'signal': {
-      for (let i = 0; i < 5; i++) {
-        const x = 53 + i * 6.9
-        // Keep the cut between the five parallel folded strips open.
+      for (let i = 0; i < 4; i++) {
+        const x = 60.6 + i * 6.9
+        // Keep the cut between the parallel folded strips open.
         shapes.push([
           [
             [x, 46],
@@ -55,48 +57,50 @@ function pattern(id: TemplateId): Shape[] {
       break
     }
     case 'bloom': {
-      const cx = 74,
-        cy = 31
+      const cx = 80.5,
+        cy = 27.5
       const outer = samples(400, (t) => {
         const a = t * TAU
-        const r = 17.7 + 6.45 * Math.cos(9 * a + 0.5)
+        const r = 15.1 + 5.5 * Math.cos(9 * a + 0.5)
         return [cx + cos(a) * r, cy + sin(a) * r]
       })
-      shapes.push([outer, ellipse(cx, cy, 4.4)])
+      shapes.push([outer, ellipse(cx, cy, 3.8)])
       break
     }
     case 'orbit':
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 7; i++) {
         const r = 3.6 + i * 3.66
-        shapes.push([ellipse(86, 39, r), ellipse(86, 39, r - 2)])
+        shapes.push([ellipse(86, 34, r), ellipse(86, 34, r - 2)])
       }
       break
-    case 'relay':
+    case 'relay': {
+      const cx = 78.5
       for (let i = 0; i < 10; i++) {
         const r = 17.7 - i * 1.52
         shapes.push([
-          rotate(rect(67 - r, 27.5 - r, r * 2, r * 2), i * 0.069, 67, 27.5),
+          rotate(rect(cx - r, 27.5 - r, r * 2, r * 2), i * 0.069, cx, 27.5),
           rotate(
-            rect(67 - r + 0.65, 27.5 - r + 0.65, r * 2 - 1.3, r * 2 - 1.3),
+            rect(cx - r + 0.65, 27.5 - r + 0.65, r * 2 - 1.3, r * 2 - 1.3),
             i * 0.069,
-            67,
+            cx,
             27.5,
           ),
         ])
       }
       break
+    }
     case 'swiss':
-      for (let i = 0; i < 6; i++)
+      for (let i = 0; i < 4; i++)
         for (let j = 0; j < 8; j++)
-          shapes.push([ellipse(53 + i * 5, 9.4 + j * 5, 2.3 - (i + j) * 0.105)])
+          shapes.push([ellipse(62.4 + i * 5, 9.4 + j * 5, 2.3 - (i + j) * 0.12)])
       break
     case 'grove':
       for (let i = 0; i < 8; i++) {
         const y = 5.7 + i * 6.55
-        const x = 71 + sin(i * 0.65) * 3
+        const x = 76 + sin(i * 0.65) * 2
         for (const d of [-1, 1]) {
           const cy = y + (d > 0 ? 1.4 : 0),
-            span = (d > 0 ? 11 : 17) * (0.78 + 0.2 * sin(i * 0.48 + 0.26))
+            span = (d > 0 ? 11 : 14) * (0.78 + 0.2 * sin(i * 0.48 + 0.26))
           shapes.push([
             samples(72, (t) => {
               const q = Math.min(t, 1 - t) * 2
@@ -112,20 +116,20 @@ function pattern(id: TemplateId): Shape[] {
     case 'wave':
       for (let i = 0; i < 15; i++) {
         const a = i * 0.102 - 0.9
-        shapes.push([ellipse(68, 27.5, 12, 24, a), ellipse(68, 27.5, 11.4, 23.4, a)])
+        shapes.push([ellipse(77, 27.5, 10.4, 21, a), ellipse(77, 27.5, 9.8, 20.4, a)])
       }
       break
     case 'plain':
       break
     case 'metric':
-      for (let i = 0; i < 21; i++)
+      for (let i = 0; i < 14; i++)
         shapes.push([
-          rect(51.5 + 1.35 * i, 6.25, 0.5 + ((i * 7) % 5) * 0.13, i % 3 === 0 ? 43 : 38),
+          rect(60.8 + 1.35 * i, 6.25, 0.5 + ((i * 7) % 5) * 0.13, i % 3 === 0 ? 43 : 38),
         ])
       break
     case 'circuit':
-      for (let i = 0; i < 8; i++) {
-        const x = 51 + i * 3.7
+      for (let i = 0; i < 6; i++) {
+        const x = 62.6 + i * 3.7
         const y = 22.4 + i * 1.76
         const route: [[number, number], [number, number], [number, number]] = [
           [x, -1],
@@ -152,7 +156,7 @@ function pattern(id: TemplateId): Shape[] {
         shapes.push(
           line(
             samples(128, (t) => [
-              49 + t * 48,
+              60 + t * 40,
               25.7 + 4 * i + 4 * sin(TAU * t + i * 0.18) + 0.7 * cos(TAU * t * 2),
             ]),
             1.22,
@@ -161,8 +165,9 @@ function pattern(id: TemplateId): Shape[] {
       }
       break
     case 'eclipse':
-      shapes.push([ellipse(67, 27.5, 13.75), ellipse(70.9, 24, 8.2)])
-      for (const r of [17, 20, 23]) shapes.push([ellipse(67, 27.5, r), ellipse(67, 27.5, r - 0.5)])
+      shapes.push([ellipse(75.5, 27.5, 9.2), ellipse(78.1, 25.2, 5.5)])
+      for (const r of [11.4, 13.7, 16])
+        shapes.push([ellipse(75.5, 27.5, r), ellipse(75.5, 27.5, r - 0.55)])
       break
     case 'atelier':
       shapes.push([rect(3, 3, 79, 49), rect(3.6, 3.6, 77.8, 47.8)])
@@ -171,14 +176,14 @@ function pattern(id: TemplateId): Shape[] {
       for (const x of [3.6, 81.4])
         for (const y of [3.6, 51.4])
           shapes.push([rect(x - 2, y - 0.23, 4, 0.46)], [rect(x - 0.23, y - 2, 0.46, 4)])
-      for (let i = 0; i < 14; i++)
+      for (let i = 0; i < 10; i++)
         shapes.push([
-          rect(56 + i * 1.68, 48.75 - (i % 4 === 0 ? 3.1 : 1.8), 0.58, i % 4 === 0 ? 3.1 : 1.8),
+          rect(62.7 + i * 1.68, 48.75 - (i % 4 === 0 ? 3.1 : 1.8), 0.58, i % 4 === 0 ? 3.1 : 1.8),
         ])
       break
     case 'facet':
-      for (let i = 0; i < 3; i++) {
-        const x = 51 + i * 12
+      for (let i = 0; i < 2; i++) {
+        const x = 63 + i * 12
         shapes.push(
           [
             [
@@ -203,28 +208,28 @@ function pattern(id: TemplateId): Shape[] {
       }
       break
     case 'dusk': {
-      const cx = 67,
+      const cx = 78.5,
         cy = 28,
-        r = 16
+        r = 18
       shapes.push([
         samples(81, (_, i) => [cx + r * cos((PI * i) / 80), cy - r * sin((PI * i) / 80)]),
       ])
       for (let i = 0; i < 7; i++) {
-        const w = 2 * Math.sqrt(r * r - (2.2 * i) ** 2)
-        shapes.push([rect(cx - w / 2, cy + 1.4 + i * 2.25, w, 1.68 - i * 0.155)])
+        const w = 2 * Math.sqrt(r * r - (2.45 * i) ** 2)
+        shapes.push([rect(cx - w / 2, cy + 1.4 + i * 2.5, w, 1.85 - i * 0.165)])
       }
       break
     }
     case 'index':
-      shapes.push([rect(51, 5.5, 0.5, 44)])
+      shapes.push([rect(60.5, 5.5, 0.55, 44)])
       break
     case 'crosscut':
       for (let i = 0; i < 7; i++) {
         const y = 8.2 * i
         shapes.push([
           [
-            [51, y + 15],
-            [51, y + 9.6],
+            [61, y + 11],
+            [61, y + 5.6],
             [86, y - 4.4],
             [86, y + 1],
           ],
@@ -233,7 +238,7 @@ function pattern(id: TemplateId): Shape[] {
       break
     case 'summit': {
       // Two separate ridges with a sliver of sky between their silhouettes.
-      shapes.push(
+      const range: Shape[] = [
         [ellipse(57.2, 32.7, 4.1)],
         [
           [
@@ -270,21 +275,26 @@ function pattern(id: TemplateId): Shape[] {
             [76.4, 41.6],
           ],
         ],
-      )
+      ]
+      shapes.push(...transform(range, 23.1, 14.56, 0.74))
       break
     }
     case 'monogram':
-      for (const y of [5.5, 49]) shapes.push([rect(50.8, y, 27.4, 0.5)])
+      for (const y of [5.5, 49]) shapes.push([rect(60.6, y, 18.1, 0.55)])
       break
     case 'kiln': {
-      // Six relief tiles, each cut from a quarter of a broad arch.
-      const turns = [1, 2, 0, 3, 3, 0]
+      // Eight relief tiles, each cut from a quarter of a broad arch.
+      const turns = [1, 2, 0, 3, 3, 0, 2, 1]
+      const k = 0.69
       for (const [i, turn] of turns.entries()) {
-        const cx = 57.7 + (i % 2) * 14.7,
-          cy = 12.8 + Math.floor(i / 2) * 14.7
+        const cx = 64.6 + (i % 2) * 14.7 * k,
+          cy = 12.29 + Math.floor(i / 2) * 14.7 * k
         const corner = (radius: number, t: number) => {
           const a = (t * PI) / 2
-          return [cx - 6.8 + radius * cos(a), cy - 6.8 + radius * sin(a)] as [number, number]
+          return [cx + (radius * cos(a) - 6.8) * k, cy + (radius * sin(a) - 6.8) * k] as [
+            number,
+            number,
+          ]
         }
         const arc: Ring = [
           ...samples(46, (_, j) => corner(13.6, j / 45)),
@@ -318,16 +328,16 @@ function pattern(id: TemplateId): Shape[] {
       break
     }
     case 'pulse': {
-      const levels = [4, 8, 4, 12, 23, 14, 7, 11, 19, 32, 46, 37, 25, 10, 6, 14, 24, 15, 7, 4]
+      const levels = [5, 11, 21, 12, 7, 19, 33, 46, 36, 22, 9, 15, 6]
       levels.forEach((h, i) =>
-        shapes.push([roundedRect(50.7 + i * 1.63, 27.5 - h / 2, 1.02, h, 0.51)]),
+        shapes.push([roundedRect(60.6 + i * 1.63, 27.5 - h / 2, 1.02, h, 0.51)]),
       )
       break
     }
     case 'ginkgo': {
       const blade = (a: number, distance: number) => {
-        const r = distance * (22.5 - 5 * Math.exp(-80 * a * a) - 2.8 * a * a)
-        return [66 + sin(a * 1.1) * r * 0.94, 36 - cos(a * 1.1) * r] as [number, number]
+        const r = distance * (15.6 - 3.4 * Math.exp(-80 * a * a) - 1.9 * a * a)
+        return [72.4 + sin(a * 1.1) * r * 0.94, 31.5 - cos(a * 1.1) * r] as [number, number]
       }
       for (let i = 0; i < 14; i++) {
         const start = -1 + i / 7,
@@ -343,10 +353,10 @@ function pattern(id: TemplateId): Shape[] {
       }
       shapes.push(
         line(
-          samples(44, (t) => [66 - 3.4 * t * t, 33.9 + 16 * t]),
+          samples(44, (t) => [72.4 - 2.6 * t * t, 30 + 13 * t]),
           1.32,
         ),
-        [ellipse(66, 35.2, 1.05)],
+        [ellipse(72.4, 30.9, 1)],
       )
       break
     }
@@ -362,10 +372,12 @@ function pattern(id: TemplateId): Shape[] {
         globe.push([rect(-half, y - 0.33, half * 2, 0.66)])
       }
       for (const shape of globe)
-        shapes.push(shape.map((ring) => rotate(ring, 0.38).map(([x, y]) => [x * 0.96 + 66.75, y * 0.96 + 27.4])))
+        shapes.push(
+          shape.map((ring) => rotate(ring, 0.38).map(([x, y]) => [x * 0.96 + 78, y * 0.96 + 27.4])),
+        )
       for (const [x, y] of [
-        [54.25, 9.65],
-        [79.6, 46.15],
+        [64.6, 9],
+        [64.6, 46],
       ]) {
         shapes.push(
           [roundedRect(x - 0.46, y - 3.4, 0.92, 6.8, 0.45)],

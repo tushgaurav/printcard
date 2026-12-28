@@ -84,7 +84,7 @@ a manual filament change, or Contact for a vCard QR code.
 To build the sample pack, install Chromium with `npx playwright install chromium`, then run
 `npm run package:samples`. This builds both editor packages and uses the offline editor to
 export `release/printcard-samples.zip` with editable projects, previews and print files.
-It also saves `release/printcard-test-strip.stl`, a 45 × 18 mm sample of Contour’s contact
+It also saves `release/printcard-test-strip.stl`, a 56 × 21 mm sample of Contour’s contact
 details. The script checks the exported meshes and decodes the contact QR from the flat PNG.
 
 ## Editing a card

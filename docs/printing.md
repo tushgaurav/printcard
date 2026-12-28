@@ -53,13 +53,23 @@ to the value in your slicer. The tested [Creality K1 process](https://github.com
 used a 0.4 mm nozzle and 0.42 mm outer walls. Check your own profile, especially if
 you use a fork of OrcaSlicer.
 
+Contact details are set near 5 mm and job titles at 5.5 mm, so lowercase letters are
+about 2.5 mm tall. Every line shares the height of the card. Five contact rows, a company
+and a long name all make the text smaller. If PrintCard warns that text may be too small
+to read, remove a contact line, hide the logo or shorten the longest entry. **Design →
+Details size** makes the text larger where the card has room.
+
+A finer layer height makes the raised edges smoother but does not make small letters
+sharper. Their detail across the card depends on the nozzle and line width. For smaller
+text, use a 0.2 mm nozzle and set **Outer wall width** to match.
+
 PrintCard gives fine strokes more material and keeps detached dots and accents apart.
 Long titles, company names and contact lines can wrap when they have room. A crowded
 layout can reduce the logo to preserve the type size. In IBM Plex Mono, very small
 zeros lose their center dot if it would close the opening. Check the preview and
 export a fresh STL or 3MF. Previously downloaded models keep their original geometry.
 
-![First raised layer in Classic mode. The original email, job title and contact icons have gaps. The strengthened version has continuous paths.](images/sliced-lettering.png)
+![First raised layer in Classic mode. The original email, job title and contact icons have gaps. The larger, strengthened version has continuous paths.](images/sliced-lettering.png)
 
 These are the toolpaths for layer 7 of the Contour sample, rendered from OrcaSlicer
 2.5.3 G-code using the K1 settings above and Classic walls. Both views use the same

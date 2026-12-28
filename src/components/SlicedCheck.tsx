@@ -12,6 +12,7 @@ import { compose, type Composition } from '../card/compose'
 import type { Card } from '../card/templates'
 import type { Bounds } from '../card/geometry'
 import { testStrip } from '../card/testStrip'
+import { layerChange, type LayerChange } from '../print/layers'
 import type { LetterCheck } from '../print/letterCoverage'
 import { MAX_SLICE_BYTES, type SliceReport, type ToolLayer } from '../print/sliced'
 import type { SliceTask } from '../editor/slice.worker'
@@ -61,11 +62,21 @@ function Toolpaths({
   return <canvas ref={canvas} aria-hidden />
 }
 
-function SlicePreview({ report, letters, original }: Result) {
+function SlicePreview({
+  report,
+  letters,
+  original,
+  estimate,
+}: Result & { estimate: LayerChange | null }) {
   const [index, setIndex] = useState(0)
   const [show, setShow] = useState(true)
   const { layers, pauses, baseZ, generator } = report
   const before = layers[0].number
+  const differs =
+    estimate &&
+    (!estimate.artwork ||
+      estimate.before !== before ||
+      Math.abs(estimate.artworkZ - layers[0].z) > 0.0005)
   const found = pauses.includes(before)
   const others = pauses.filter((n) => n !== before)
   const layer = layers[index]
@@ -73,7 +84,7 @@ function SlicePreview({ report, letters, original }: Result) {
   const marks = letters?.gaps[index]
   return (
     <>
-      <div className="pause-instructions">
+      <div className="pause-instructions" role="status">
         <Stack plan={{ total, after: before - 1 }} />
         <div>
           <strong>
@@ -82,13 +93,19 @@ function SlicePreview({ report, letters, original }: Result) {
           <span>
             After layer {before - 1} at {baseZ} mm · Artwork starts at Z {layers[0].z} mm
           </span>
+          {differs && <span>The editor estimate differs. Use layer {before} for this file.</span>}
         </div>
       </div>
       {others.length > 0 ? (
-        <p className="notice">
+        <p className="notice" role="alert">
           <Info size={15} />
           {found ? 'Also found' : 'Found'} a pause before {others.length === 1 ? 'layer' : 'layers'}{' '}
-          {others.join(', ')}. Check your slicer before printing.
+          {others.join(', ')}.{' '}
+          {found
+            ? `For one color change, keep only the pause at layer ${before}.`
+            : others.length === 1
+              ? `For the color change, move it to layer ${before} (Z ${layers[0].z} mm) in your slicer.`
+              : `For one color change, set a single pause at layer ${before} in your slicer.`}
         </p>
       ) : !found ? (
         <p className="hint slice-advice">
@@ -246,7 +263,7 @@ function FileCheck({ card, composition, onClose }: Props & { onClose: () => void
                 Change file
               </button>
             </div>
-            <SlicePreview {...result} />
+            <SlicePreview {...result} estimate={layerChange(composition.model, card)} />
           </>
         ) : (
           <>

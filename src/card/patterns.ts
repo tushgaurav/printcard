@@ -1,5 +1,5 @@
 import { ellipse, line, rect, rotate, roundedRect, samples, transform, TAU } from './geometry'
-import type { Ring, Shape } from '../print/model'
+import type { Point, Ring, Shape } from '../print/model'
 import type { TemplateId } from './templates'
 
 /** Each motif keeps to the right of x = 59.5, leaving the wider side of the card
@@ -402,6 +402,282 @@ function pattern(id: TemplateId): Shape[] {
         const x = 62.6 + 4.35 * i
         shapes.push([rect(x, 45.2, 3.4, 3.4), ...(i > 0 ? [rect(x + 0.5, 45.7, 2.4, 2.4)] : [])])
       }
+      break
+    }
+    case 'koi': {
+      // Draw one fish along a swaying spine from its nose at t = 0. The other
+      // is the same outline after half a turn around the pond.
+      const spine = (t: number): Point => [66.4 + 2.5 * sin(t * 4.6 - 0.9), 5.2 + 26 * t]
+      const beside = (t: number, offset: number): Point => {
+        const [x, y] = spine(t),
+          [ax, ay] = spine(t - 0.001),
+          [bx, by] = spine(t + 0.001)
+        const k = offset / Math.hypot(bx - ax, by - ay)
+        return [x - (by - ay) * k, y + (bx - ax) * k]
+      }
+      const girth = (t: number) => 6.7 * t ** 0.5 * (1 - t) ** 0.85 + 0.9 * t
+      const spot = (t: number, offset: number, rx: number, ry: number, turn = 0) => {
+        const [x, y] = beside(t, offset)
+        return ellipse(x, y, rx, ry, turn)
+      }
+      const fish: Shape[] = [
+        [
+          [
+            ...samples(60, (t) => beside(t, girth(t))),
+            ...samples(60, (t) => beside(1 - t, -girth(1 - t))),
+          ],
+          spot(0.12, 1.15, 0.5, 0.5),
+          spot(0.12, -1.15, 0.5, 0.5),
+          spot(0.35, 0.45, 1.4, 2, 0.4),
+          spot(0.53, -0.8, 1.15, 1.9, -0.2),
+          spot(0.74, 0.25, 0.8, 1.35, -0.3),
+        ],
+      ]
+      for (const d of [-1, 1]) {
+        // A fin behind the gills, then half of the tail.
+        const petal = (from: number, length: number, spread: number, width: number, base: number) =>
+          samples(56, (t) => {
+            const q = Math.min(t, 1 - t) * 2
+            const swell = (t < 0.5 ? 1 : -1) * width * sin(PI * q ** 0.8)
+            return beside(from + length * q - swell * 0.03, d * (base + spread * q ** 1.3 + swell))
+          })
+        fish.push([petal(0.25, 0.17, 2.7, 0.95, 2.5)], [petal(0.93, 0.33, 2.9, 1.15, 0.2)])
+      }
+      shapes.push(...fish)
+      for (const shape of fish) shapes.push(shape.map((ring) => rotate(ring, PI, 72.6, 27.5)))
+      break
+    }
+    case 'focus': {
+      // Viewfinder corners, a record light and an exposure scale. They stay above
+      // and below the middle so the lens can grow between them.
+      for (const [x, dx] of [
+        [60.4, 1],
+        [79, -1],
+      ])
+        for (const [y, dy] of [
+          [5.4, 1],
+          [49.6, -1],
+        ])
+          shapes.push([
+            [
+              [x, y],
+              [x + 5.6 * dx, y],
+              [x + 5.6 * dx, y + 0.95 * dy],
+              [x + 0.95 * dx, y + 0.95 * dy],
+              [x + 0.95 * dx, y + 5.6 * dy],
+              [x, y + 5.6 * dy],
+            ],
+          ])
+      shapes.push([ellipse(75.6, 8.8, 1.15)])
+      for (let i = -2; i <= 2; i++) {
+        const h = i ? 1.5 : 2.7
+        shapes.push([rect(69.7 + i * 1.75 - 0.3, 47.2 - h, 0.6, h)])
+      }
+      break
+    }
+    case 'tumble': {
+      // Isometric blocks piled against the right edge. Outline the top, shade the
+      // left with slats and fill the right, so each reads as a solid.
+      const a = 4.86,
+        w = (a * Math.sqrt(3)) / 2
+      for (let row = 0; row < 9; row++)
+        for (let x = 64.2 + row * w; x < 85 + w; x += 2 * w) {
+          const y = 52.8 - row * a * 1.5
+          // Shrink each face towards its centre to leave a seam.
+          const face = (dx: number, dy: number, points: Ring, k: number): Ring =>
+            points.map(([px, py]) => [x + dx + (px - dx) * k, y + dy + (py - dy) * k])
+          const top: Ring = [
+            [0, -a],
+            [w, -a / 2],
+            [0, 0],
+            [-w, -a / 2],
+          ]
+          const right: Ring = [
+            [0, 0],
+            [w, -a / 2],
+            [w, a / 2],
+            [0, a],
+          ]
+          shapes.push(
+            [face(0, -a / 2, top, 0.88), face(0, -a / 2, top, 0.5)],
+            [face(w / 2, a / 4, right, 0.88)],
+          )
+          for (let i = 0; i < 3; i++) {
+            const edge = -a / 2 + 0.36 + i * 1.6
+            shapes.push([
+              [
+                [x - w + 0.25, y + edge + 0.14],
+                [x - 0.25, y + edge + a / 2 - 0.14],
+                [x - 0.25, y + edge + a / 2 + 0.76],
+                [x - w + 0.25, y + edge + 1.04],
+              ],
+            ])
+          }
+        }
+      break
+    }
+    case 'sonata': {
+      // One octave from the front edge of the keys. The sharps are the tallest
+      // feature on a real keyboard too.
+      const key = 55 / 7
+      shapes.push([rect(61, -1, 0.7, 57)])
+      for (let i = 1; i < 7; i++) shapes.push([rect(61.4, i * key - 0.3, 25, 0.6)])
+      for (const i of [1, 2, 4, 5, 6]) shapes.push([roundedRect(70.2, i * key - 2.3, 17, 4.6, 0.7)])
+      break
+    }
+    case 'loom': {
+      // Bands of three threads pass over and under each other on the bias.
+      const pitch = 5.9,
+        thread = 1.12,
+        step = 1.62,
+        length = 6.2
+      for (let i = -6; i <= 6; i++)
+        for (let j = -6; j <= 6; j++) {
+          const upright = (i + j) % 2 === 0
+          for (let k = -1; k <= 1; k++) {
+            const [[x, y]] = rotate(
+              [[i * pitch + (upright ? k * step : 0), j * pitch + (upright ? 0 : k * step)]],
+              PI / 4,
+            )
+            const cx = x + 76.6,
+              cy = y + 27.5
+            // Skip strands that the card edge would trim to a sliver.
+            if (cx < 62.5 || cx > 84.4 || cy < 0.6 || cy > 54.4) continue
+            const strand = roundedRect(cx - length / 2, cy - thread / 2, length, thread, 0.5)
+            shapes.push([rotate(strand, upright ? -PI / 4 : PI / 4, cx, cy)])
+          }
+        }
+      break
+    }
+    case 'postal':
+      // Perforations around the edge of a stamp.
+      for (let i = 1; i < 20; i++)
+        for (const y of [0, 55]) shapes.push([ellipse(4.25 * i, y, 1.45)])
+      for (let i = 1; i < 13; i++)
+        for (const x of [0, 85]) shapes.push([ellipse(x, (55 / 13) * i, 1.45)])
+      break
+    case 'warp': {
+      // Swell a checkerboard over a sphere. Sample each edge to keep the
+      // neighbouring squares aligned along their curves.
+      const size = 55 / 13,
+        reach = 12.4
+      const bulge = (x: number, y: number): Point => {
+        const dx = x - 72.4,
+          dy = y - 27.5
+        const r = Math.hypot(dx, dy)
+        if (r >= reach || r < 0.001) return [x, y]
+        const k = 1 + (0.62 * reach * sin((PI * r) / reach)) / (PI * r)
+        return [72.4 + dx * k, 27.5 + dy * k]
+      }
+      for (let i = 0; i < 6; i++)
+        for (let j = 0; j < 13; j++) {
+          if ((i + j) % 2) continue
+          const x = 59.8 + i * size,
+            y = j * size
+          const corners = rect(x, y, size, size)
+          shapes.push([
+            corners.flatMap(([ax, ay], n) => {
+              const [bx, by] = corners[(n + 1) % 4]
+              return samples(10, (t) => bulge(ax + (bx - ax) * t, ay + (by - ay) * t))
+            }),
+          ])
+        }
+      break
+    }
+    case 'terrazzo': {
+      // Scatter stone chips, large ones first, then fill the gaps with smaller
+      // ones. A fixed seed keeps every card and export identical.
+      let seed = 20
+      const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+      const chips: [number, number, number][] = []
+      for (const [size, growth] of [
+        [2.6, 1.7],
+        [1.5, 0.7],
+        [0.95, 0.3],
+      ])
+        for (let i = 0; i < 1600; i++) {
+          const x = 60 + random() * 27,
+            y = random() * 57 - 1
+          const r = (size + growth * Math.min(1, (x - 60) / 22)) * (0.92 + random() * 0.16)
+          const clear = chips.every(([a, b, c]) => Math.hypot(a - x, b - y) > (c + r) * 0.94 + 0.6)
+          if (x - r > 60 && clear) chips.push([x, y, r])
+        }
+      for (const [i, [x, y, r]] of chips.entries()) {
+        const sides = 5 + (i % 3)
+        shapes.push([
+          samples(sides, (t, k) => {
+            const a = TAU * t + i * 1.7 + 0.32 * sin(k * 5 + i)
+            const reach = r * (0.86 + 0.14 * cos(k * 3 + i * 2.3))
+            return [x + reach * cos(a), y + reach * sin(a)]
+          }),
+        ])
+      }
+      break
+    }
+    case 'deco': {
+      // A sunburst with stepped rays, rising from the right edge.
+      const cx = 86,
+        cy = 27.5
+      const at = (r: number, a: number): Point => [cx - r * cos(a), cy + r * sin(a)]
+      shapes.push([ellipse(cx, cy, 4.4)], [ellipse(cx, cy, 7), ellipse(cx, cy, 5.6)])
+      for (let i = -7; i <= 7; i++) {
+        const a = (i * PI) / 16
+        const long = i % 2 === 0
+        const outer = long ? 26 : 19.5
+        shapes.push([
+          [
+            at(8.4, a - 0.055),
+            at(outer - 1.4, a - 0.055),
+            at(outer, a),
+            at(outer - 1.4, a + 0.055),
+            at(8.4, a + 0.055),
+          ],
+        ])
+        if (!long) {
+          const [x, y] = at(23, a)
+          shapes.push([rotate(rect(x - 0.85, y - 0.85, 1.7, 1.7), PI / 4 - a, x, y)])
+        }
+      }
+      break
+    }
+    case 'confetti': {
+      // Cut paper and streamers, clear of the logo in the corner above.
+      const streamer = (x: number, y: number, length: number, turn: number) =>
+        line(
+          rotate(
+            samples(72, (t) => [x + t * length, y + 1.45 * sin(t * TAU * 2.5)]),
+            turn,
+            x,
+            y,
+          ),
+          1.6,
+        )
+      const triangle = (x: number, y: number, r: number, turn: number) =>
+        samples(3, (t): Point => [x + r * cos(t * TAU + turn), y + r * sin(t * TAU + turn)])
+      const strip = (x: number, y: number, turn: number) =>
+        rotate(rect(x - 2.3, y - 0.75, 4.6, 1.5), turn, x, y)
+      shapes.push(
+        streamer(68.6, 27.6, 13.5, 0.16),
+        streamer(62, 50.4, 14, -0.42),
+        [triangle(64.9, 29.4, 3.3, 0.4)],
+        [triangle(80, 49.8, 4.1, 2.3), triangle(80, 49.8, 1.7, 2.3)],
+        [ellipse(71.2, 37.4, 3.3), ellipse(71.2, 37.4, 1.7)],
+        [
+          [
+            ...samples(
+              33,
+              (_, i) => rotate([[4 * cos((PI * i) / 32), 4 * sin((PI * i) / 32)]], 2.5)[0],
+            ),
+          ].map(([x, y]): Point => [x + 80.4, y + 38]),
+        ],
+        [strip(64, 37.2, 0.9)],
+        [strip(78, 44.6, -0.35)],
+        [strip(72.8, 51.6, 0.5)],
+        [ellipse(62.2, 43.4, 1.05)],
+        [ellipse(76.6, 33.4, 1.05)],
+        [ellipse(83, 44.6, 1.05)],
+        [ellipse(68.4, 43.2, 1.05)],
+      )
       break
     }
   }

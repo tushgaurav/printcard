@@ -184,7 +184,7 @@ TEST_CATALOG=1 ORCA_SLICER=/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlice
 
 The tests use temporary OrcaSlicer data directories. They check part assignments and
 decode website and vCard QR codes from top-layer paths at three image sizes. With
-`TEST_CATALOG=1` they slice all 28 presets, two dense layouts and a test strip in Classic
+`TEST_CATALOG=1` they slice all 38 presets, two dense layouts and a test strip in Classic
 and Arachne. They also check the Relay template at 0.40, 0.45 and 0.48 mm outer wall
 widths. The tests compare the pause calculation with the first raised layer and check
 the lettering on every raised layer. Physical results depend on the printer, filament,

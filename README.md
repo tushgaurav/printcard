@@ -20,7 +20,7 @@ artwork stay in the browser.
 
 |                           |                                                                                                                         |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **28 original templates** | Four collections (Minimal, Geometric, Organic, Bold) across seven layouts. Your details carry over when you switch.     |
+| **38 original templates** | Four collections (Minimal, Geometric, Organic, Bold) across seven layouts. Your details carry over when you switch.     |
 | **Live 3D preview**       | Rotate, pinch and zoom a lit, tactile render of the actual relief, or switch to flat view and drag elements into place. |
 | **Three finishes**        | Use raised artwork in either color mode, engraving in single color or flush inlay in multicolor.                        |
 | **Slicer-ready exports**  | Watertight STL, multicolor 3MF with named parts and extruders, or a ZIP with one STL per filament.                      |

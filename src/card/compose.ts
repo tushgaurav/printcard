@@ -101,7 +101,7 @@ function presetLayout(card: Card): Placement {
         nameY: 14.3,
         roleY: 28.2,
         logo: id === 'index' ? [73.2, 11.1, 9.5] : [53, 9.86, 7.4],
-        nameSize: id === 'metric' ? 9.9 : 10.5,
+        nameSize: id === 'metric' || id === 'sonata' ? 9.9 : 10.5,
         splitName: true,
       }
     case 'emblem':
